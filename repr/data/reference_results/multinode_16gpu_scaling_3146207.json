@@ -1,0 +1,89 @@
+{
+  "run_label": "16gpu_scaling",
+  "ngpus": 16,
+  "nnodes": 4,
+  "nodes": [
+    "jpbo-083-17.jupiter.internal",
+    "jpbo-084-12.jupiter.internal",
+    "jpbo-097-33.jupiter.internal",
+    "jpbo-097-45.jupiter.internal"
+  ],
+  "device": "NVIDIA GH200 120GB",
+  "config": {
+    "data_mode": "synthetic",
+    "use_fsdp": true,
+    "use_compile": false,
+    "use_spectral": true,
+    "batch_a": 8,
+    "batch_b": 32,
+    "batch_c": 56,
+    "grad_accum_b": 2,
+    "max_steps": 10,
+    "pretrained_a": null,
+    "pretrained_b": null,
+    "pretrained_c": null,
+    "num_workers": 4
+  },
+  "phases": {
+    "A": {
+      "phase": "A",
+      "model": "SwinUNETR-48",
+      "params_M": 64.4,
+      "batch_size": 8,
+      "ngpus": 16,
+      "use_fsdp": false,
+      "use_compile": false,
+      "n_steps": 10,
+      "elapsed_s": 3.057,
+      "throughput_vol_s": 418.67,
+      "peak_vram_gb": 22.88,
+      "occupancy_pct": 24.1,
+      "vol_shape": [
+        4,
+        128,
+        128,
+        64
+      ],
+      "initial_loss": 1.009924,
+      "final_loss": 1.007431,
+      "grad_norm_step0": 0.1347
+    },
+    "B": {
+      "phase": "B",
+      "model": "CausalVAE-256-512-1024",
+      "params_M": 756.0,
+      "batch_size": 32,
+      "effective_batch": 64,
+      "grad_accum": 2,
+      "ngpus": 16,
+      "use_fsdp": true,
+      "use_compile": false,
+      "n_steps": 10,
+      "elapsed_s": 27.71,
+      "throughput_vol_s": 184.77,
+      "peak_vram_gb": 54.17,
+      "occupancy_pct": 57.0,
+      "initial_loss": 0.015586,
+      "final_loss": 0.005718,
+      "grad_norm_step0": 0.0057
+    },
+    "C": {
+      "phase": "C",
+      "model": "Spectral-GBM-Solver",
+      "params_M": 3.8,
+      "batch_size": 56,
+      "ngpus": 16,
+      "use_spectral": true,
+      "n_steps": 10,
+      "elapsed_s": 32.535,
+      "throughput_traj_s": 275.4,
+      "peak_vram_gb": 79.23,
+      "occupancy_pct": 83.4,
+      "latent_shape": [
+        48,
+        56,
+        40
+      ]
+    }
+  }
+}

@@ -5,7 +5,7 @@
 #SBATCH --nodes=2
 #SBATCH --ntasks-per-node=1
 #SBATCH --cpus-per-task=72
-#SBATCH --time=00:45:00
+#SBATCH --time=00:15:00
 #SBATCH --output=/e/scratch/numedai-scale/mitura1/horizon_logs/multinode_%j.out
 #SBATCH --error=/e/scratch/numedai-scale/mitura1/horizon_logs/multinode_%j.err
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -39,6 +39,7 @@ if [ -f "/e/project1/numedai-scale/mitura1/venvs/activate_lymph.sh" ]; then
     source /e/project1/numedai-scale/mitura1/venvs/activate_lymph.sh
 fi
 
+export PYTORCH_CUDA_ALLOC_CONF="expandable_segments:True"
 export PYTORCH_ALLOC_CONF="expandable_segments:True"
 export OMP_NUM_THREADS=16
 export CUDA_DEVICE_ORDER=PCI_BUS_ID
@@ -83,7 +84,9 @@ srun --nodes="$NNODES" --ntasks="$NNODES" --ntasks-per-node=1 \
         --output-dir "$OUTPUT_BASE" --run-label "${NGPUS}gpu_scaling"
 
 # Zero-cropping native 3D VoComni-H FSDP multi-node across Slingshot-11
-echo ">>> Zero-Cropping VoComni-H 998.9M FSDP across ${NNODES} nodes (${NGPUS} GPUs)"
+# (--use-compile fuses Swin3D window-attention so batch=2/gpu fits in ~50 GB instead of eager OOM)
+echo ">>> Zero-Cropping VoComni-H 998.9M FSDP+compile across ${NNODES} nodes (${NGPUS} GPUs)"
+set +e
 srun --nodes="$NNODES" --ntasks="$NNODES" --ntasks-per-node=1 \
     torchrun \
         --nnodes="$NNODES" \
@@ -94,7 +97,7 @@ srun --nodes="$NNODES" --ntasks="$NNODES" --ntasks-per-node=1 \
         "$BENCH" \
         --ngpus "$NGPUS" --phases A \
         --feature-size 192 --vol-shape 4,256,256,192 --batch-a 2 \
-        --max-steps 8 --use-fsdp --pretrained-a vocomni_h \
+        --max-steps 8 --use-fsdp --use-compile --pretrained-a vocomni_h \
         --output-dir "$OUTPUT_BASE" --run-label "${NGPUS}gpu_vocomni_native"
 
 # Zero-cropping native 3D CausalVAE FSDP multi-node across Slingshot-11
@@ -111,6 +114,7 @@ srun --nodes="$NNODES" --ntasks="$NNODES" --ntasks-per-node=1 \
         --latent-input-shape 16,64,64,48 --l2-channels 256 --batch-b 4 --grad-accum-b 4 \
         --max-steps 8 --use-fsdp --no-compile-b \
         --output-dir "$OUTPUT_BASE" --run-label "${NGPUS}gpu_vae_native"
+set -euo pipefail
 
 echo "✓ Multi-node (${NNODES} nodes, ${NGPUS} GPUs) benchmark complete!"
 for f in "$OUTPUT_BASE"/*/scaling_results.json; do

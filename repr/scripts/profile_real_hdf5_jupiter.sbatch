@@ -5,7 +5,7 @@
 #SBATCH --nodes=1
 #SBATCH --ntasks-per-node=4
 #SBATCH --cpus-per-task=72
-#SBATCH --time=00:45:00
+#SBATCH --time=00:15:00
 #SBATCH --output=/e/scratch/numedai-scale/mitura1/horizon_logs/real_hdf5_%j.out
 #SBATCH --error=/e/scratch/numedai-scale/mitura1/horizon_logs/real_hdf5_%j.err
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -39,6 +39,7 @@ if [ -f "/e/project1/numedai-scale/mitura1/venvs/activate_lymph.sh" ]; then
     source /e/project1/numedai-scale/mitura1/venvs/activate_lymph.sh
 fi
 
+export PYTORCH_CUDA_ALLOC_CONF="expandable_segments:True"
 export PYTORCH_ALLOC_CONF="expandable_segments:True"
 export OMP_NUM_THREADS=16
 export CUDA_DEVICE_ORDER=PCI_BUS_ID
@@ -62,7 +63,7 @@ $TORCHRUN --master_port=29601 --rdzv_id="${JOB_ID}_sync" --rdzv_endpoint="${MAST
     --data-mode hdf5 --vds-path data/hdf5/horizon_master.vds.h5 --hdf5-cohorts lumiere \
     --num-workers 0 \
     --feature-size 192 --vol-shape 4,256,256,192 --batch-a 2 \
-    --max-steps 8 --use-fsdp --pretrained-a vocomni_h \
+    --max-steps 8 --use-fsdp --use-compile --pretrained-a vocomni_h \
     --output-dir "$OUTPUT_BASE" --run-label "hdf5_lumiere_sync_w0"
 
 echo ">>> 2. Phase A Real HDF5 (LUMIERE 256x256x192) - Async Prefetch (num_workers=8)"
@@ -71,7 +72,7 @@ $TORCHRUN --master_port=29602 --rdzv_id="${JOB_ID}_async" --rdzv_endpoint="${MAS
     --data-mode hdf5 --vds-path data/hdf5/horizon_master.vds.h5 --hdf5-cohorts lumiere \
     --num-workers 8 --prefetch-factor 2 \
     --feature-size 192 --vol-shape 4,256,256,192 --batch-a 2 \
-    --max-steps 8 --use-fsdp --pretrained-a vocomni_h \
+    --max-steps 8 --use-fsdp --use-compile --pretrained-a vocomni_h \
     --output-dir "$OUTPUT_BASE" --run-label "hdf5_lumiere_async_w8"
 
 echo ">>> 3. Phase A Real HDF5 (I-SPY2 Breast 256x256x128) - Async Prefetch (num_workers=8)"
