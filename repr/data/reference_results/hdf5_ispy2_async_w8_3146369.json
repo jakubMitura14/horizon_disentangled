@@ -1,0 +1,61 @@
+{
+  "run_label": "hdf5_ispy2_async_w8",
+  "ngpus": 4,
+  "nnodes": 1,
+  "nodes": [
+    "jpbo-082-23.jupiter.internal"
+  ],
+  "device": "NVIDIA GH200 120GB",
+  "config": {
+    "data_mode": "hdf5",
+    "use_fsdp": false,
+    "use_compile": false,
+    "use_spectral": false,
+    "batch_a": 4,
+    "batch_b": 32,
+    "batch_c": 24,
+    "grad_accum_b": 2,
+    "max_steps": 8,
+    "pretrained_a": null,
+    "pretrained_b": null,
+    "pretrained_c": null,
+    "num_workers": 8
+  },
+  "phases": {
+    "A": {
+      "phase": "A",
+      "model": "SwinUNETR-48",
+      "params_M": 64.4,
+      "batch_size": 4,
+      "ngpus": 4,
+      "use_fsdp": false,
+      "use_compile": false,
+      "n_steps": 8,
+      "elapsed_s": 8.864,
+      "throughput_vol_s": 14.44,
+      "peak_vram_gb": 82.51,
+      "occupancy_pct": 86.9,
+      "vol_shape": [
+        4,
+        256,
+        256,
+        128
+      ],
+      "initial_loss": 1.009924,
+      "final_loss": 1.008193,
+      "grad_norm_step0": 0.132,
+      "io_profile": {
+        "data_mode": "hdf5",
+        "dataset_visits": 1421,
+        "num_workers": 8,
+        "exposed_io_s": 0.002,
+        "io_wait_ms_avg": 0.21,
+        "h2d_ms_avg": 1.19,
+        "compute_ms_avg": 1106.47,
+        "io_stall_pct": 0.0,
+        "overlap_efficiency_pct": 100.0,
+        "compute_busy_pct": 99.9
+      }
+    }
+  }
+}

@@ -5,7 +5,7 @@
 #SBATCH --nodes=1
 #SBATCH --ntasks-per-node=4
 #SBATCH --cpus-per-task=72
-#SBATCH --time=00:30:00
+#SBATCH --time=00:10:00
 #SBATCH --output=/e/scratch/numedai-scale/mitura1/horizon_logs/ckpt_val_%j.out
 #SBATCH --error=/e/scratch/numedai-scale/mitura1/horizon_logs/ckpt_val_%j.err
 # ═══════════════════════════════════════════════════════════════════════════════

@@ -123,11 +123,10 @@ def _next_hdf5_batch(loader, state: Dict[str, Any], sampler) -> Dict[str, Any]:
 
 
 def _compute_grad_norm(model: nn.Module) -> float:
-    sq_sum = 0.0
-    for p in model.parameters():
-        if p.grad is not None:
-            sq_sum += float(p.grad.detach().float().pow(2).sum().item())
-    return sq_sum ** 0.5
+    base = getattr(model, "_orig_mod", model)
+    if hasattr(base, "clip_grad_norm_"):
+        return float(base.clip_grad_norm_(1e9))
+    return float(torch.nn.utils.clip_grad_norm_(model.parameters(), 1e9))
 
 
 def _finalize_io_profile(

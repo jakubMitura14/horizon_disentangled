@@ -1,0 +1,58 @@
+{
+  "run_label": "8gpu_vocomni_native",
+  "ngpus": 8,
+  "nnodes": 2,
+  "nodes": [
+    "jpbo-037-43.jupiter.internal",
+    "jpbo-037-44.jupiter.internal"
+  ],
+  "device": "NVIDIA GH200 120GB",
+  "config": {
+    "data_mode": "synthetic",
+    "use_fsdp": true,
+    "use_compile": true,
+    "use_spectral": false,
+    "batch_a": 2,
+    "batch_b": 32,
+    "batch_c": 24,
+    "grad_accum_b": 2,
+    "max_steps": 8,
+    "pretrained_a": "vocomni_h",
+    "pretrained_b": null,
+    "pretrained_c": null,
+    "num_workers": 4
+  },
+  "phases": {
+    "A": {
+      "phase": "A",
+      "model": "SwinUNETR-192",
+      "params_M": 998.9,
+      "batch_size": 2,
+      "ngpus": 8,
+      "use_fsdp": true,
+      "use_compile": true,
+      "n_steps": 8,
+      "elapsed_s": 6.351,
+      "throughput_vol_s": 20.15,
+      "peak_vram_gb": 49.43,
+      "occupancy_pct": 52.0,
+      "vol_shape": [
+        4,
+        256,
+        256,
+        192
+      ],
+      "initial_loss": 1.009931,
+      "final_loss": 1.00614,
+      "grad_norm_step0": 0.0,
+      "checkpoint": {
+        "path": "models/VoCo/VoComni_H.pt",
+        "loaded": 126,
+        "adapted": 1,
+        "skipped_shape": 0,
+        "missing": 0,
+        "unexpected": 0
+      }
+    }
+  }
+}

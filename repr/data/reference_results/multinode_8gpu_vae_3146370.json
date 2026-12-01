@@ -1,0 +1,46 @@
+{
+  "run_label": "8gpu_vae_native",
+  "ngpus": 8,
+  "nnodes": 2,
+  "nodes": [
+    "jpbo-037-43.jupiter.internal",
+    "jpbo-037-44.jupiter.internal"
+  ],
+  "device": "NVIDIA GH200 120GB",
+  "config": {
+    "data_mode": "synthetic",
+    "use_fsdp": true,
+    "use_compile": false,
+    "use_spectral": false,
+    "batch_a": 8,
+    "batch_b": 4,
+    "batch_c": 24,
+    "grad_accum_b": 4,
+    "max_steps": 8,
+    "pretrained_a": null,
+    "pretrained_b": null,
+    "pretrained_c": null,
+    "num_workers": 4
+  },
+  "phases": {
+    "B": {
+      "phase": "B",
+      "model": "CausalVAE-256-512-1024",
+      "params_M": 746.7,
+      "batch_size": 4,
+      "effective_batch": 16,
+      "grad_accum": 4,
+      "ngpus": 8,
+      "use_fsdp": true,
+      "use_compile": false,
+      "n_steps": 8,
+      "elapsed_s": 8.0,
+      "throughput_vol_s": 32.0,
+      "peak_vram_gb": 39.89,
+      "occupancy_pct": 42.0,
+      "initial_loss": 0.014427,
+      "final_loss": 0.013257,
+      "grad_norm_step0": 0.0021
+    }
+  }
+}

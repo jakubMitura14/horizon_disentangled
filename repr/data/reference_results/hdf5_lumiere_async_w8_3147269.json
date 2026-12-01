@@ -1,0 +1,69 @@
+{
+  "run_label": "hdf5_lumiere_async_w8",
+  "ngpus": 4,
+  "nnodes": 1,
+  "nodes": [
+    "jpbo-088-47.jupiter.internal"
+  ],
+  "device": "NVIDIA GH200 120GB",
+  "config": {
+    "data_mode": "hdf5",
+    "use_fsdp": true,
+    "use_compile": true,
+    "use_spectral": false,
+    "batch_a": 2,
+    "batch_b": 32,
+    "batch_c": 24,
+    "grad_accum_b": 2,
+    "max_steps": 8,
+    "pretrained_a": "vocomni_h",
+    "pretrained_b": null,
+    "pretrained_c": null,
+    "num_workers": 8
+  },
+  "phases": {
+    "A": {
+      "phase": "A",
+      "model": "SwinUNETR-192",
+      "params_M": 998.9,
+      "batch_size": 2,
+      "ngpus": 4,
+      "use_fsdp": true,
+      "use_compile": true,
+      "n_steps": 8,
+      "elapsed_s": 5.933,
+      "throughput_vol_s": 10.79,
+      "peak_vram_gb": 50.15,
+      "occupancy_pct": 52.8,
+      "vol_shape": [
+        4,
+        256,
+        256,
+        192
+      ],
+      "initial_loss": 1.009927,
+      "final_loss": 1.005594,
+      "grad_norm_step0": 0.1455,
+      "checkpoint": {
+        "path": "models/VoCo/VoComni_H.pt",
+        "loaded": 126,
+        "adapted": 1,
+        "skipped_shape": 0,
+        "missing": 0,
+        "unexpected": 0
+      },
+      "io_profile": {
+        "data_mode": "hdf5",
+        "dataset_visits": 638,
+        "num_workers": 8,
+        "exposed_io_s": 0.002,
+        "io_wait_ms_avg": 0.27,
+        "h2d_ms_avg": 2.61,
+        "compute_ms_avg": 738.66,
+        "io_stall_pct": 0.0,
+        "overlap_efficiency_pct": 100.0,
+        "compute_busy_pct": 99.6
+      }
+    }
+  }
+}

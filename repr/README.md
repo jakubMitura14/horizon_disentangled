@@ -114,4 +114,4 @@ ls -lt outputs/
 
 ## 3. Detailed Documentation
 
-See [`docs/README.md`](docs/README.md) and [`docs/goals_and_objectives.md`](docs/goals_and_objectives.md) for full architecture, function-level documentation, and experiment objectives.
+See [`docs/README.md`](docs/README.md) and [`docs/goals_and_objectives.md`](docs/goals_and_objectives.md) for full architecture, function-level documentation, and verified results across 1–16 GPUs, real HDF5 VDS I/O overlap (`100.0%`), and XNAT checkpoint fine-tuning validation.

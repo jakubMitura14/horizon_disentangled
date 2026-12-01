@@ -1,0 +1,161 @@
+{
+  "world_size": 4,
+  "checks": [
+    {
+      "name": "BrainSegFounder-BRATS",
+      "load_info": {
+        "path": "models/BrainSegFounder/model_weights_BRATS-pretrain.pt",
+        "loaded": 182,
+        "adapted": 0,
+        "skipped_shape": 0,
+        "missing": 0,
+        "unexpected": 0
+      },
+      "finetune": {
+        "steps": 3,
+        "elapsed_s": 1.894,
+        "losses": [
+          1.009938,
+          1.009768,
+          1.009579
+        ],
+        "grad_norm_step0": 0.1426,
+        "finite": true
+      }
+    },
+    {
+      "name": "SuPreM-SwinUNETR",
+      "load_info": {
+        "path": "models/SuPreM/supervised_suprem_swinunetr_2100.pth",
+        "loaded": 126,
+        "adapted": 1,
+        "skipped_shape": 0,
+        "missing": 0,
+        "unexpected": 0
+      },
+      "finetune": {
+        "steps": 3,
+        "elapsed_s": 1.264,
+        "losses": [
+          1.009928,
+          1.009751,
+          1.009563
+        ],
+        "grad_norm_step0": 0.1465,
+        "finite": true
+      }
+    },
+    {
+      "name": "VoComni-H-1B",
+      "load_info": {
+        "path": "models/VoCo/VoComni_H.pt",
+        "loaded": 126,
+        "adapted": 1,
+        "skipped_shape": 0,
+        "missing": 0,
+        "unexpected": 0
+      },
+      "finetune": {
+        "steps": 3,
+        "elapsed_s": 5.105,
+        "losses": [
+          1.009935,
+          1.009699,
+          1.009398
+        ],
+        "grad_norm_step0": 0.1494,
+        "finite": true
+      }
+    },
+    {
+      "name": "medvae_4_1_3d",
+      "load_info": {
+        "backend": "offline_ldm",
+        "ckpt": "models/MedVAE/model_weights/vae_4x_1c_3D.ckpt",
+        "loaded": 204,
+        "ignored_aux_proj": 8,
+        "missing": 0,
+        "unexpected": 0
+      },
+      "finetune": {
+        "steps": 3,
+        "elapsed_s": 1.649,
+        "losses": [
+          0.033596,
+          0.032925,
+          0.032383
+        ],
+        "grad_norm_step0": 0.0967,
+        "finite": true
+      }
+    },
+    {
+      "name": "medvae_8_1_3d",
+      "load_info": {
+        "backend": "offline_ldm",
+        "ckpt": "models/MedVAE/model_weights/vae_8x_1c_3D.ckpt",
+        "loaded": 248,
+        "ignored_aux_proj": 8,
+        "missing": 0,
+        "unexpected": 0
+      },
+      "finetune": {
+        "steps": 3,
+        "elapsed_s": 1.439,
+        "losses": [
+          0.056406,
+          0.055876,
+          0.055689
+        ],
+        "grad_norm_step0": 0.1943,
+        "finite": true
+      }
+    },
+    {
+      "name": "stage2_causal_vae",
+      "load_info": {
+        "path": "models/checkpoints/stage2_causal_vae.pt",
+        "exists": true,
+        "loaded": 325,
+        "total_target": 330,
+        "skipped_shape": 1,
+        "missing": 5,
+        "unexpected": 0
+      },
+      "finetune": {
+        "steps": 3,
+        "elapsed_s": 0.225,
+        "losses": [
+          0.012315,
+          0.010112,
+          0.008683
+        ],
+        "grad_norm_step0": 0.1396,
+        "finite": true
+      }
+    },
+    {
+      "name": "stage4_gbm_dynamics",
+      "load_info": {
+        "path": "models/checkpoints/stage4_gbm_dynamics.pt",
+        "exists": true,
+        "loaded": 60,
+        "total_target": 64,
+        "skipped_shape": 0,
+        "missing": 4,
+        "unexpected": 0
+      },
+      "finetune": {
+        "steps": 3,
+        "elapsed_s": 0.652,
+        "losses": [
+          -64.0,
+          -78.0,
+          -91.5
+        ],
+        "grad_norm_step0": 624.0,
+        "finite": true
+      }
+    }
+  ]
+}

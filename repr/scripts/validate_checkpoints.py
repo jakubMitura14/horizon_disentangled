@@ -50,7 +50,10 @@ def _setup_dist():
 
 
 def _grad_norm(model: torch.nn.Module) -> float:
-    return sum(float(p.grad.detach().float().pow(2).sum().item()) for p in model.parameters() if p.grad is not None) ** 0.5
+    base = getattr(model, "_orig_mod", model)
+    if hasattr(base, "clip_grad_norm_"):
+        return float(base.clip_grad_norm_(1e9))
+    return float(torch.nn.utils.clip_grad_norm_(model.parameters(), 1e9))
 
 
 def _run_finetune_steps(model, step_fn, n_steps: int = 3, lr: float = 1e-4) -> Dict[str, Any]:

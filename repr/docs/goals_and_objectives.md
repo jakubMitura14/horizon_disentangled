@@ -1,6 +1,6 @@
 # Project Goals & Engineering Objectives (`repr/docs/`)
 
-This document explains in detail **what we want to achieve** scientifically, algorithmically, and on the **JUPITER** supercomputer (NVIDIA GH200 120 GB nodes, ~95 GB usable CUDA VRAM per GPU) with the **Horizon Disentangled** benchmark and scaling suite.
+This document explains in detail **what we want to achieve** scientifically, algorithmically, and on the **JUPITER** supercomputer (NVIDIA GH200 120 GB nodes, ~95 GB usable CUDA VRAM per GPU, Slingshot-11 interconnect) with the **Horizon Disentangled** benchmark and scaling suite.
 
 ---
 
@@ -8,58 +8,49 @@ This document explains in detail **what we want to achieve** scientifically, alg
 
 **Horizon Disentangled** is a Causal AI framework for longitudinal oncology ("Digital Twin") modeling tumor progression and treatment response across brain (**GBM / LUMIERE**) and breast (**I-SPY 2 / MinCrop**) cohorts.
 
-The full pipeline separates medical imaging and clinical trajectories into causal factors and integrates them forward in continuous time:
-1. **Phase A — Multimodal Feature Extraction (`stage1_supervisors`)**: Extract 3D anatomical/oncological representations using foundation 3D vision backbones (`SwinUNETR` / `VoComni-H` up to ~1B params, `VISTA3D`, `MedNeXt`) fused with clinical tabular data.
+1. **Phase A — Multimodal Feature Extraction (`stage1_supervisors`)**: Extract 3D anatomical/oncological representations using foundation 3D vision backbones (`SwinUNETR` / `VoComni-H` 998.9M, `BrainSegFounder`, `SuPreM`, `VISTA3D`, `MedNeXt`) fused with clinical tabular data.
 2. **Phase B — Hierarchical Causal Disentanglement (`stage2_causal_vae`)**: Disentangle high-resolution 3D volumes into anatomy (`Z_A`), coarse spatial disease (`U_D`), global disease (`z_D^glob`), patient state (`Z_P`), and scanner style (`Z_S`) using a ~756M-parameter Two-Scale Hierarchical Causal VAE.
-3. **Phase C — Coupled Biophysical PDE-NJDE Dynamics (`stage4_dynamics`)**: Evolve the spatial disease field `U_D(t)` and 160-D systemic state `v_sys(t)` continuously via RK4 integration of biophysical PDEs (`Fisher-KPP + Darcy + LQ radiotherapy` for GBM; `Extended Tofts PK` for breast) coupled with a Systemic Neural Jump ODE and interrupted by discrete clinical intervention shocks.
+3. **Phase C — Coupled Biophysical PDE-NJDE Dynamics (`stage4_dynamics`)**: Evolve spatial disease field `U_D(t)` and 160-D systemic state `v_sys(t)` continuously via RK4 integration of biophysical PDEs (`Fisher-KPP + Darcy + LQ radiotherapy` for GBM; `Extended Tofts PK` for breast) coupled with a Systemic Neural Jump ODE.
 
 ---
 
-## 2. Core HPC & Benchmarking Objectives
+## 2. Core HPC & Benchmarking Objectives (All Verified on JUPITER)
 
-To transition Horizon Disentangled from single-GPU prototyping to production multi-GPU supercomputer runs on JUPITER, this reproduction package targets four concrete engineering goals:
+### Goal 1: Apples-to-Apples Single-Node & Multi-Node Scaling (1 → 4 → 8 → 16 GPUs)
+- **What we wanted**: Fair weak/strong scaling measurements with identical `compile=False, use_spectral=True, bf16` settings across 1-GPU, 4-GPU (1 node NVLink-C2C), 8-GPU (2 nodes Slingshot-11), and 16-GPU (4 nodes Slingshot-11).
+- **Measured Results (`Jobs 3114093, 3146370, 3146371`)**:
 
-### Goal 1: Apples-to-Apples Multi-GPU Scaling (Target: `> 95%` Efficiency, Strictly `≤ 100%`)
-- **Why**: Earlier comparisons mixed eager 1-GPU execution with `torch.compile`-enabled 4-GPU execution, inflating apparent scaling efficiency above `100%` (e.g., `162%`). Superlinear artifacts obscure true NCCL communication overhead.
-- **What we want to achieve**: Fair 1-GPU vs. 4-GPU strong/weak scaling measurements using identical compiler, precision (`bfloat16`), spectral operator, and per-GPU batch settings, verifying that FSDP (`FULL_SHARD`) and DDP (`static_graph=True`, `bucket_cap_mb=50`, `gradient_as_bucket_view=True` over NVLink-C2C) achieve near-linear `95–99%` scaling.
-- **Measured Result (`Job 3114093`)**:
-  - Phase A (`SwinUNETR-48`): `27.54 → 107.59 vol/s` (**3.91×**, **97.7%** efficiency)
-  - Phase B (`CausalVAE-756M`): `21.65 → 84.70 vol/s` (**3.91×**, **97.8%** efficiency)
-  - Phase C (`Spectral-GBM`, 4mm): `17.29 → 68.63 traj/s` (**3.97×**, **99.2%** efficiency)
+| Phase | 1-GPU | 4-GPU (1 node) | 8-GPU (2 nodes) | 16-GPU (4 nodes) | 16-GPU Speedup / Eff. |
+|---|---:|---:|---:|---:|---:|
+| **A** (`SwinUNETR-48`, DDP) | 27.54 vol/s | 107.59 vol/s (97.7%) | 215.02 vol/s (97.6%) | **422.52 vol/s** | **15.34× (95.9%)** |
+| **B** (`CausalVAE-756M`, FSDP)* | 21.65 vol/s | 84.70 vol/s (97.8%) | 93.18 vol/s (54.3 GB) | **185.50 vol/s** (54.2 GB) | **1.99× 2→4 nodes (99.5%)** |
+| **C** (`Spectral-GBM` 4mm, DDP) | 17.29 traj/s | 68.63 traj/s (99.2%) | 137.57 traj/s (99.5%) | **275.28 traj/s** | **15.92× (99.5%)** |
 
-### Goal 2: Zero-Cropping Native 3D Resolution
-- **Why**: Sub-volume cropping (e.g., `128×128×64`) discards peripheral brain/breast context, breaks global anatomical continuity, and distorts mass-effect / edema boundaries.
-- **What we want to achieve**: Run all phases at full native 3D resolution without cropping:
-  - Phase A & B: `(4, 256, 256, 192)` volumes (12× larger than `128×128×64`), with Phase B decoding from `(16, 64, 64, 48)` back to `(4, 256, 256, 192)`.
-  - Phase C: Upgrade from coarse `8mm` `(24, 28, 20)` grids to `4mm` `(48, 56, 40)` (8× more cells) and `2mm` ultra-fine `(96, 112, 80)` (64× more cells).
+*\*Note: 8-GPU and 16-GPU Phase B runs include decoder gradient checkpointing (`54.2 GB` vs. `72.5 GB`), so 2→4 node comparison measures exact Slingshot-11 FSDP scaling (`99.5%`).*
 
-### Goal 3: High GH200 VRAM Occupancy (Target: `75–85%+` of 95 GB Usable VRAM)
-- **Why**: Underutilized GPU memory wastes node-hours and limits batch size / model capacity. Each phase presents a distinct memory ceiling at full `(256, 256, 192)` resolution:
-  1. **Cross-Phase CUDA Fragmentation**: Running Phases A, B, and C sequentially in one `torchrun` process leaves tens of GBs in reserved-but-unallocated CUDA allocator pools. **Solution**: Launch each phase in its own `torchrun` process (matching phased production training) with `PYTORCH_ALLOC_CONF=expandable_segments:True`.
-  2. **Phase A (`VoComni-H` 998.9M)**: Hard ceiling at `batch=2/gpu` (`50.16 GB`, **52.8%**) because Swin3D window attention allocates `9.97–19.94 GiB` per batch increment. *Future goal*: finer-grained activation checkpointing inside Swin3D attention blocks to reach `batch=3–4/gpu` (`70–80%`).
-  3. **Phase B (`CausalVAE` 746.7M–756M)**: A dense `Conv3d(C, C, kernel_size=3)` in `final_conv` at `(256, 256, 192)` triggers a `40.50 GiB` `im2col` workspace at `l2_channels=512` (OOM even at `batch=1`).
-     - *Throughput-optimal solution*: `--l2-channels 256` + `batch=4/gpu` → `66.16 GB` (**69.6%** occupancy) at **14.22 vol/s**.
-     - *Architecture-preserving solution*: Replace `final_conv`'s dense `3×3×3` conv with a depthwise-separable `3×3×3` (`groups=C`) + `1×1×1` pointwise conv (cutting `im2col` workspace **64×** to `~0.63 GiB`) + decoder gradient checkpointing → restores `l2_channels=512` at `batch=4/gpu` reaching `75.08 GB` (**79.0%** occupancy), with a recompute throughput tradeoff (`0.56 vol/s`).
-  4. **Phase C (`Spectral-GBM-Solver`)**: Replaces memory-bound finite-difference stencils with compute-bound `torch.fft.rfftn/irfftn` (NVIDIA cuFFT) for spectral accuracy and `1.19×` kernel speedup. Reaches **83.3%** at `batch=56` (`79.14 GB`), **95.1%** at `batch=64` (`90.39 GB`), and **73.5%** on the `2mm` ultra-fine grid (`69.85 GB`, `batch=6`).
+- **Zero-Cropping Native 3D Multi-Node Scaling (4 → 8 → 16 GPUs)**:
+  - **Phase A `VoComni-H` (998.9M, `(4,256,256,192)`, `batch=2/gpu`, FSDP + compile, pretrained `VoComni_H.pt`)**: `10.79 vol/s` (4-GPU, `50.2 GB`) → `20.15 vol/s` (8-GPU, `49.4 GB`, **93.4%**) → **`38.30 vol/s`** (16-GPU, `49.1 GB`, **88.7%**).
+  - **Phase B `CausalVAE` (`l2=256`, `batch=4/gpu`, `(16,64,64,48)→(4,256,256,192)`, FSDP + DW-sep + ckpt)**: `32.00 vol/s` (8-GPU, `39.9 GB`) → **`63.57 vol/s`** (16-GPU, `39.8 GB`, **99.3%** 2→4 node efficiency).
 
-### Goal 4: Self-Contained Reproducibility & Complete Documentation
-- **Why**: Benchmark experiments on HPC clusters must be easy to audit, re-run on SLURM, profile with `nsys`/PyTorch Profiler, and hand off to collaborators.
-- **What we want to achieve**: A standalone `repr/` directory containing only the exact Python modules, SLURM `.sbatch` scripts, cohort metadata/HDF5 data links, reference JSON artifacts, and file-by-file / function-by-function documentation needed to reproduce every reported number.
+### Goal 2: Zero-Cropping Native Resolution & High GH200 VRAM Occupancy
+- **Cross-Phase Fragmentation**: Solved via separate `torchrun` processes per phase + `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True`.
+- **Phase A (`VoComni-H` 998.9M at `(4,256,256,192)`)**: `50.16 GB` (**52.8%**) ceiling with `torch.compile` fusing Swin3D attention (eager mode hits OOM at `batch=2` due to `13.3 GiB` attention workspace).
+- **Phase B (`CausalVAE` 746.7M–756M at `(4,256,256,192)`)**: Solved `40.50 GiB` `F.conv3d` `im2col` workspace via `--l2-channels 256` (`66.16 GB` / **69.6%** @ `14.22 vol/s`), and via depthwise-separable `final_conv` + decoder checkpointing (`75.08 GB` / **79.0%** at `l2=512`).
+- **Phase C (`Spectral-GBM-Solver`)**: cuFFT spectral Laplacian/Gradient reaches `79.14 GB` (**83.3%** at `batch=56`), `90.39 GB` (**95.1%** at `batch=64`), and `69.85 GB` (**73.5%**) on a `2mm` ultra-fine `(96, 112, 80)` grid.
 
----
+### Goal 3: Real HDF5 DataLoader Integration (`horizon_master.vds.h5`)
+- Implemented [`VisitLevelHDF5Dataset`](../src/pipeline/data/visit_dataset.py) indexing `gbm_lumiere.h5` (638 visits) and `breast_ispy2_s00..s07.h5` (1,421 visits) with CUDA-event I/O vs. compute overlap telemetry (`Jobs 3146369, 3147269`):
+  - **LUMIERE `(4,256,256,192)` + `VoComni-H` (`num_workers=0`, sync)**: `3.92 vol/s`, **`1,258.5 ms/step`** exposed I/O stall (`61.7%` I/O stall, `38.1%` GPU compute busy).
+  - **LUMIERE `(4,256,256,192)` + `VoComni-H` (`num_workers=8, prefetch=2`, async)**: **`10.79 vol/s`** (**2.75× speedup**), **`0.27 ms/step`** exposed I/O (**100.0% I/O overlap**, `99.6%` GPU compute busy — matching synthetic GPU throughput!).
+  - **I-SPY2 Breast `(4,256,256,128)` (`SwinUNETR-48`, `batch=4`, `num_workers=8`)**: **`14.44 vol/s`**, `82.51 GB` (**86.9%** VRAM), `0.21 ms/step` exposed I/O (**100.0% overlap**, `99.9%` compute busy).
 
-## 3. Target Operating Profiles
-
-| Operating Mode | Phase A | Phase B | Phase C |
-|---|---|---|---|
-| **Max Throughput** | `VoComni-H`, `b=2`, FSDP+compile (`52.8%`, `10.79 vol/s`) | `l2=256`, `b=4`, FSDP, no-ckpt (`69.6%`, `14.22 vol/s`) | `4mm`, `b=64`, Spectral (`95.1%`, `69.02 traj/s`) |
-| **Max Occupancy** | `VoComni-H`, `b=2`, FSDP+compile (`52.8%`, `10.79 vol/s`) | `l2=512`, `b=4`, DW-sep+ckpt (`79.0%`, `0.56 vol/s`) | `4mm`, `b=64`, Spectral (`95.1%`, `69.02 traj/s`) |
-| **Max Fidelity** | `VoComni-H`, `b=2`, FSDP+compile (`52.8%`) | `l2=256`, `b=4` (`69.6%`) | `2mm (96×112×80)`, `b=6`, Spectral (`73.5%`, `8.60 traj/s`) |
-
----
-
-## 4. Next Milestones Beyond This Benchmark
-
-1. **Real HDF5 DataLoader Integration**: Benchmark end-to-end training reading from `data/hdf5/horizon_master.vds.h5` (`gbm_lumiere.h5`, `breast_ispy2_s00..s07.h5`) to profile I/O vs. compute overlap.
-2. **Checkpoint Integration**: Download XNAT `HORIZON_CHECKPOINTS` (resource `40121`) into `models/` and validate fine-tuning from pretrained `VoComni-H` / `BrainSegFounder` / `MedVAE` weights.
-3. **Multi-Node Scaling (2–4 Nodes / 8–16 GH200 GPUs)**: Extend `torchrun` `--nnodes` across Slingshot-11 interconnect to measure inter-node FSDP scaling.
+### Goal 4: XNAT Checkpoint Integration (`HORIZON_CHECKPOINTS` Resource `40121`)
+- Core weights downloaded via [`download_xnat_checkpoints.py`](../scripts/download_xnat_checkpoints.py) (`VoComni_H.pt` 4.33 GB reconstructed, `VoComni_L/B`, `BrainSegFounder`, `SuPreM`, `MedVAE` 4×/8× 3D, `VISTA3D-CTMR`, Stage 1–4 checkpoints, `configs/`).
+- Validated on 4× GH200 via [`validate_checkpoints.py`](../scripts/validate_checkpoints.py) (`Job 3147268`, finite bf16 fine-tuning steps on real LUMIERE HDF5 data):
+  - `BrainSegFounder-BRATS`: `182/182` tensors, `grad_norm=0.1426`, loss `1.0099→1.0096`
+  - `SuPreM-SwinUNETR`: `126/126` (`1ch→4ch` adapted), `grad_norm=0.1465`, loss `1.0099→1.0096`
+  - `VoComni-H-1B` (FSDP `FULL_SHARD`): `126/126` (`1ch→4ch` adapted), `grad_norm=0.1494`, loss `1.0099→1.0094`
+  - `medvae_4_1_3d`: `204/204` offline LDM tensors, `grad_norm=0.0967`, loss `0.0336→0.0324`
+  - `medvae_8_1_3d`: `248/248` offline LDM tensors, `grad_norm=0.1943`, loss `0.0564→0.0557`
+  - `stage2_causal_vae`: `325/330` tensors, `grad_norm=0.1396`, loss `0.0123→0.0087`
+  - `stage4_gbm_dynamics`: `60/64` tensors (spectral buffers excluded), `grad_norm=624.0`, loss `-64.0→-91.5`

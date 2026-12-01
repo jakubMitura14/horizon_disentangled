@@ -15,11 +15,13 @@ def resolve_checkpoint_path(name_or_path: str) -> str:
     """Resolve preset names or relative paths against `models/` and `horizon_data/models/`."""
     presets = {
         "stage1_gbm": "models/checkpoints/stage1_gbm_supervisor.pt",
+        "stage1_gbm_supervisor": "models/checkpoints/stage1_gbm_supervisor.pt",
         "stage1_gbm_real": "models/checkpoints/stage1_gbm_real.pt",
         "stage1_breast_real": "models/checkpoints/stage1_breast_real.pt",
         "stage2_causal_vae": "models/checkpoints/stage2_causal_vae.pt",
         "stage2_vae_real": "models/checkpoints/stage2_vae_real.pt",
         "stage4_gbm": "models/checkpoints/stage4_gbm_dynamics.pt",
+        "stage4_gbm_dynamics": "models/checkpoints/stage4_gbm_dynamics.pt",
         "stage4_gbm_real": "models/checkpoints/stage4_gbm_real.pt",
         "stage4_breast_real": "models/checkpoints/stage4_breast_real.pt",
         "medvae_4x_3d": "models/MedVAE/model_weights/vae_4x_1c_3D.ckpt",

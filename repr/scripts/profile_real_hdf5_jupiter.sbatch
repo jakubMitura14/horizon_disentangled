@@ -84,13 +84,13 @@ $TORCHRUN --master_port=29603 --rdzv_id="${JOB_ID}_ispy2" --rdzv_endpoint="${MAS
     --max-steps 8 \
     --output-dir "$OUTPUT_BASE" --run-label "hdf5_ispy2_async_w8"
 
-echo ">>> 4. Phase B Real HDF5 End-to-End (LUMIERE 256x256x128) + stage2_causal_vae"
+echo ">>> 4. Phase B Real HDF5 End-to-End (LUMIERE 128x128x64) + stage2_causal_vae"
 set +e
 $TORCHRUN --master_port=29604 --rdzv_id="${JOB_ID}_phaseb" --rdzv_endpoint="${MASTER_ADDR}:29604" \
     $BENCH --ngpus 4 --phases B \
     --data-mode hdf5 --vds-path data/hdf5/horizon_master.vds.h5 --hdf5-cohorts lumiere \
     --num-workers 8 --prefetch-factor 2 \
-    --vol-shape-b 256,256,128 --l2-channels 256 --batch-b 1 --grad-accum-b 4 \
+    --vol-shape-b 128,128,64 --l2-channels 256 --batch-b 1 --grad-accum-b 8 \
     --max-steps 8 --use-fsdp --no-compile-b --pretrained-b stage2_causal_vae \
     --output-dir "$OUTPUT_BASE" --run-label "hdf5_phaseb_lumiere"
 set -euo pipefail
