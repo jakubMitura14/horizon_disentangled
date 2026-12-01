@@ -44,7 +44,13 @@ Main hierarchical VAE (~746.7M–756M params with `vae_channels=(256, 512, 1024)
 
 ## 2. `medvae_backbone.py`
 
-Optional Stanford MedVAE (`medvae_4_1_3d` / `medvae_8_1_3d`) wrapper matching the `AutoencoderKL` interface.
+Optional Stanford MedVAE (`medvae_4_1_3d` / `medvae_8_1_3d`) wrapper matching the `AutoencoderKL` interface, with a bundled pure-PyTorch `LDMAutoencoderKL3D` offline loader when the `medvae` package is not installed.
+
+### Offline LDM Classes & Helpers
+- **`_DiagonalGaussian`**: Splits `[mean, logvar]` tensor chunks and implements `.sample()` / `.mode()`.
+- **`_ResnetBlock3D`**, **`_AttnBlock3D`** (Flash SDPA), **`_Downsample3D`**, **`_Upsample3D`**: 3D LDM building blocks matching `vae_{4,8}x_1c_3D.ckpt`.
+- **`_LDMEncoder3D`**, **`_LDMDecoder3D`**, **`LDMAutoencoderKL3D`**: Loads `204` (`medvae_4_1_3d`) or `248` (`medvae_8_1_3d`) LDM tensors cleanly offline (ignoring the 8 contrastive `channel_ds`/`channel_proj` auxiliary weights).
+- **`_resolve_medvae_ckpt(model_name, local_ckpt_path)`**: Finds `vae_{4,8}x_1c_3D.ckpt` in `models/MedVAE/model_weights/` or `/e/project1/numedai-scale/mitura1/horizon_data/models/MedVAE/model_weights/`.
 
 ### `MedVAEBackbone(nn.Module)`
 - **`__init__(self, model_name='medvae_4_1_3d', target_latent_channels=4, freeze_backbone=True, local_ckpt_path=None)`**: Loads MedVAE via `medvae.utils.factory`, builds `latent_proj` and `decode_proj` `Conv3d` adapters if native `embed_dim != target_latent_channels`, and optionally freezes backbone weights.

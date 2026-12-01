@@ -70,6 +70,20 @@ Main PyTorch distributed benchmark script supporting 1-GPU and multi-GPU (`torch
   - `--output-dir`, `--run-label`, `--run-spectral-micro`
 - Executes selected phases in order, saves JSON to `<output_dir>/<run_label>/scaling_results.json` on rank 0, prints formatted summary table, and calls `cleanup_distributed()`.
 
+### Additional Helper & Telemetry Functions (Added for Milestones 1–3)
+- **`_next_hdf5_batch(loader, state, sampler)`**: Pulls the next batch from a persistent `VisitLevelHDF5Dataset` DataLoader iterator and increments `DistributedSampler.set_epoch()` cleanly on epoch wrap.
+- **`_compute_grad_norm(model)`**: Computes global L2 gradient norm across parameters to validate non-zero gradient flow during checkpoint fine-tuning.
+- **`_finalize_io_profile(elapsed_s, exposed_io_s, h2d_events, compute_events, n_steps, num_workers, dataset_len)`**: Computes `io_wait_ms_avg`, `h2d_ms_avg`, `compute_ms_avg`, `io_stall_pct`, `overlap_efficiency_pct`, and `compute_busy_pct` using CUDA events (avoiding pipeline stalls).
+
+### New CLI Flags
+- `--data-mode {synthetic,hdf5}`, `--vds-path`, `--hdf5-cohorts`, `--num-workers`, `--prefetch-factor`, `--vol-shape-b`
+- `--pretrained-a`, `--pretrained-b`, `--pretrained-c`
+
+### New SLURM Batch Scripts (`repr/scripts/`)
+- **`profile_real_hdf5_jupiter.sbatch`**: Benchmarks Milestone 1 — real `horizon_master.vds.h5` LUMIERE `(4, 256, 256, 192)` with `num_workers=0` (sync I/O) vs. `num_workers=8, prefetch_factor=2` (async pipelining), I-SPY2 breast cohorts, and Phase B with `stage2_causal_vae`.
+- **`profile_checkpoints_validation.sbatch`**: Benchmarks Milestone 2 — launches 4-GPU `torchrun` running `scripts/validate_checkpoints.py` on real LUMIERE HDF5 data across BrainSegFounder, SuPreM, VoComni-H (FSDP), MedVAE 4×/8×, Stage 2 CausalVAE, and Stage 4 GBM Dynamics.
+- **`profile_multinode_jupiter.sbatch`**: Benchmarks Milestone 3 — launches multi-node `srun` + `torchrun --nnodes=$SLURM_JOB_NUM_NODES --nproc_per_node=4` across Slingshot-11 (`--nodes=2` = 8 GPUs default; override `--nodes=4` = 16 GPUs).
+
 ---
 
 ## 2. SLURM Batch Scripts (`repr/scripts/*.sbatch`)

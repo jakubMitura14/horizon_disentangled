@@ -92,51 +92,107 @@ class SwinUNETREncoder(nn.Module):
     def load_pretrained_weights(self, weights_name_or_path: str):
         """
         Load pretrained weights into the SwinViT backbone.
-        Supports BrainSegFounder, SuPreM, VoComni, or custom path.
+        Supports BrainSegFounder, SuPreM, VoComni, Stage-1 supervisor checkpoints,
+        or a custom file path. Automatically adapts 1-channel CT patch embeddings
+        to multi-channel (e.g. 4-channel MRI) inputs cleanly.
         """
-        path = weights_name_or_path
-        name_lower = str(weights_name_or_path).lower()
-        
-        if name_lower in ["brainsegfounder_brats", "brainsegfounder"]:
-            path = "models/BrainSegFounder/model_weights_BRATS-pretrain.pt"
-        elif name_lower == "brainsegfounder_ukb":
-            path = "models/BrainSegFounder/model_weights_UKB-pretrain.pt"
-        elif name_lower == "brainsegfounder_atlas":
-            path = "models/BrainSegFounder/model_weights_ATLAS-pretrain.pt"
-        elif name_lower in ["suprem", "suprem_supervised"]:
-            path = "models/SuPreM/supervised_suprem_swinunetr_2100.pth"
-        elif name_lower == "suprem_ssl":
-            path = "models/SuPreM/self_supervised_nv_swin_unetr_50000.pth"
-        elif name_lower == "vocomni_h":
-            path = "models/VoCo/VoComni_H.pt"
-        elif name_lower == "vocomni_l":
-            path = "models/VoCo/VoComni_L.pt"
-            
+        path = str(weights_name_or_path)
+        name_lower = path.lower()
+
+        preset_map = {
+            "brainsegfounder_brats": "models/BrainSegFounder/model_weights_BRATS-pretrain.pt",
+            "brainsegfounder": "models/BrainSegFounder/model_weights_BRATS-pretrain.pt",
+            "brainsegfounder_brats_finetune": "models/BrainSegFounder/model_weights_BRATS-finetune.pt",
+            "brainsegfounder_ukb": "models/BrainSegFounder/model_weights_UKB-pretrain.pt",
+            "brainsegfounder_atlas": "models/BrainSegFounder/model_weights_ATLAS-pretrain.pt",
+            "suprem": "models/SuPreM/supervised_suprem_swinunetr_2100.pth",
+            "suprem_supervised": "models/SuPreM/supervised_suprem_swinunetr_2100.pth",
+            "suprem_ssl": "models/SuPreM/self_supervised_nv_swin_unetr_50000.pth",
+            "vocomni_h": "models/VoCo/VoComni_H.pt",
+            "vocomni_l": "models/VoCo/VoComni_L.pt",
+            "vocomni_b": "models/VoCo/VoComni_B.pt",
+        }
+        if name_lower in preset_map:
+            path = preset_map[name_lower]
+
+        if not os.path.exists(path):
+            fallback = os.path.join("/e/project1/numedai-scale/mitura1/horizon_data", path)
+            if os.path.exists(fallback):
+                path = fallback
+
         if not os.path.exists(path):
             logger.warning(f"Pretrained weights file not found: {path}. Using random init.")
+            self.pretrained_load_info = {"loaded": 0, "adapted": 0, "missing": -1, "unexpected": -1}
             return
 
         logger.info(f"Loading SwinViT pretrained weights from {path}...")
         try:
             ckpt = torch.load(path, map_location="cpu", weights_only=False)
-            sd = ckpt.get("state_dict", ckpt.get("net", ckpt.get("model", ckpt)))
-            
-            # Map checkpoint keys to swinViT
+            sd = ckpt
+            if isinstance(ckpt, dict):
+                for key in ("state_dict", "model_state", "net", "model"):
+                    if key in ckpt and isinstance(ckpt[key], dict):
+                        sd = ckpt[key]
+                        break
+
+            target_sd = self.swin_unetr.swinViT.state_dict()
+            prefixes = [
+                "module.visual_encoder.swin_unetr.swinViT.",
+                "visual_encoder.swin_unetr.swinViT.",
+                "module.swinViT.",
+                "swinViT.",
+                "module.backbone.swinViT.",
+                "backbone.swinViT.",
+                "module.",
+                "encoder.",
+                "backbone.",
+            ]
+
             swin_sd = {}
+            adapted = 0
+            skipped = 0
             for k, v in sd.items():
                 clean_k = k
-                for prefix in ["module.swinViT.", "swinViT.", "module.backbone.swinViT.", "encoder."]:
+                for prefix in prefixes:
                     if clean_k.startswith(prefix):
-                        clean_k = clean_k.replace(prefix, "")
+                        clean_k = clean_k[len(prefix):]
                         break
-                swin_sd[clean_k] = v
-                
+                if clean_k not in target_sd:
+                    continue
+                tgt_shape = target_sd[clean_k].shape
+                if v.shape == tgt_shape:
+                    swin_sd[clean_k] = v
+                elif (
+                    "patch_embed.proj.weight" in clean_k
+                    and v.ndim == 5
+                    and len(tgt_shape) == 5
+                    and v.shape[0] == tgt_shape[0]
+                    and v.shape[2:] == tgt_shape[2:]
+                    and v.shape[1] == 1
+                    and tgt_shape[1] > 1
+                ):
+                    # Adapt 1-channel CT stem (e.g. VoComni-H / SuPreM) to C-channel MRI
+                    swin_sd[clean_k] = v.repeat(1, tgt_shape[1], 1, 1, 1) / float(tgt_shape[1])
+                    adapted += 1
+                else:
+                    skipped += 1
+
             missing, unexpected = self.swin_unetr.swinViT.load_state_dict(swin_sd, strict=False)
+            self.pretrained_load_info = {
+                "path": path,
+                "loaded": len(swin_sd),
+                "adapted": adapted,
+                "skipped_shape": skipped,
+                "missing": len(missing),
+                "unexpected": len(unexpected),
+            }
             logger.info(
-                f"Loaded pretrained SwinViT weights! Missing: {len(missing)}, Unexpected: {len(unexpected)}"
+                f"Loaded pretrained SwinViT weights: matched={len(swin_sd)}/{len(target_sd)}, "
+                f"adapted_1ch={adapted}, skipped_shape={skipped}, missing={len(missing)}"
             )
         except Exception as e:
             logger.error(f"Failed to load pretrained weights from {path}: {e}")
+            self.pretrained_load_info = {"error": str(e)}
         
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """Extract 768-D embedding from 3D volume."""
