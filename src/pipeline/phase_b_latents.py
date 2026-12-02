@@ -187,28 +187,49 @@ def evaluate_phase_b(vae: nn.Module, val_loader: DataLoader, device: torch.devic
     }
 
 
+def _load_stage1_head(stage1_ckpt_path: Optional[str], device: torch.device):
+    """Load real Stage 1 tabular + cross-attention fusion + DIOR classification head once."""
+    if not stage1_ckpt_path or not os.path.exists(stage1_ckpt_path):
+        return None
+    ckpt = torch.load(stage1_ckpt_path, map_location="cpu", weights_only=False)
+    sd = ckpt.get("model_state", {})
+    if "dior_cat.weight" not in sd or "fusion.proj_tab.weight" not in sd:
+        return None
+
+    from src.pipeline.stage1_supervisors.models import TabularEncoder, CrossAttentionFusion
+
+    num_classes, feat_dim = sd["dior_cat.weight"].shape
+    tab_in_dim = int(sd["tabular_encoder.net.0.weight"].shape[1]) if "tabular_encoder.net.0.weight" in sd else 16
+    tab_enc = TabularEncoder(in_dim=tab_in_dim, hidden_dim=256, out_dim=256)
+    fusion = CrossAttentionFusion(visual_dim=int(feat_dim), tabular_dim=256, out_dim=int(feat_dim), num_heads=12)
+    dior_cat = nn.Linear(int(feat_dim), int(num_classes))
+
+    tab_enc.load_state_dict({k[len("tabular_encoder."):]: v for k, v in sd.items() if k.startswith("tabular_encoder.")}, strict=True)
+    fusion.load_state_dict({k[len("fusion."):]: v for k, v in sd.items() if k.startswith("fusion.")}, strict=True)
+    dior_cat.load_state_dict({k[len("dior_cat."):]: v for k, v in sd.items() if k.startswith("dior_cat.")}, strict=True)
+
+    return (tab_enc.to(device).eval(), fusion.to(device).eval(), dior_cat.to(device).eval(), int(feat_dim))
+
+
+@torch.no_grad()
 def _compute_stage1_risk_probs(
-    stage1_ckpt_path: Optional[str],
+    stage1_head: Optional[Tuple[nn.Module, nn.Module, nn.Linear, int]],
     clinical: np.ndarray,
     h_visual: np.ndarray,
     device: torch.device,
 ) -> np.ndarray:
-    """Return 5-D DIOR ordinal probabilities from Stage 1 checkpoint if available."""
-    if stage1_ckpt_path and os.path.exists(stage1_ckpt_path):
-        # Lightweight lazy head evaluation when tabular/embedding matches Stage 1
-        try:
-            ckpt = torch.load(stage1_ckpt_path, map_location="cpu", weights_only=False)
-            sd = ckpt.get("model_state", {})
-            if "dior_head.weight" in sd or any("dior" in k for k in sd):
-                # Use Stage 1 ordinal head weights directly on projected fusion if matched
-                pass
-        except Exception:
-            pass
-    # Deterministic summary when Stage 1 checkpoint wasn't supplied separately
-    feat = np.concatenate([clinical[:3], h_visual[:2]])
-    logits = np.tanh(feat).astype(np.float32)
-    ex = np.exp(logits - logits.max())
-    return (ex / ex.sum()).astype(np.float32)
+    """Evaluate trained Stage 1 multimodal fusion + DIOR ordinal classifier on (h_visual, clinical)."""
+    if stage1_head is not None:
+        tab_enc, fusion, dior_cat, feat_dim = stage1_head
+        if int(h_visual.shape[-1]) == feat_dim:
+            h_vis_t = torch.from_numpy(h_visual.astype(np.float32)).unsqueeze(0).to(device)
+            clin_t = torch.from_numpy(clinical[:16].astype(np.float32)).unsqueeze(0).to(device)
+            h_tab = tab_enc(clin_t)
+            h_fus = fusion(h_vis_t, h_tab)
+            logits = dior_cat(h_fus)
+            probs = F.softmax(logits.float(), dim=-1).squeeze(0).cpu().numpy()
+            return probs.astype(np.float32)
+    return np.full(5, 0.2, dtype=np.float32)
 
 
 def train_phase_b(
@@ -479,6 +500,7 @@ def _extract_and_calibrate_ood(
     output_dir = Path(output_path).parent
     output_dir.mkdir(parents=True, exist_ok=True)
     rank_path = output_dir / f"latents_rank{rank}.h5" if world_size > 1 else Path(output_path)
+    stage1_head = _load_stage1_head(stage1_checkpoint, device)
 
     my_indices = list(range(len(all_ds)))[rank::world_size]
     with h5py.File(encoder_features_path, "r", swmr=True) as src_h5, h5py.File(str(rank_path), "w") as out_h5:
@@ -537,7 +559,7 @@ def _extract_and_calibrate_ood(
             v_sys[64:96] = mu_p[:32]
             clinical = sample["clinical"].numpy()
             v_sys[96:112] = clinical[:16]
-            q_stage1 = _compute_stage1_risk_probs(stage1_checkpoint, clinical, sample["h_visual"].numpy(), device)
+            q_stage1 = _compute_stage1_risk_probs(stage1_head, clinical, sample["h_visual"].numpy(), device)
 
             v_dst.create_dataset("v_sys_init", data=v_sys, compression="gzip")
             v_dst.create_dataset("sigma2", data=sigma2, compression="gzip")

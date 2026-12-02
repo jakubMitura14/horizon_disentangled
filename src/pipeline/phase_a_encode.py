@@ -67,16 +67,17 @@ def _downsample_seg_and_phi(
     tissue_full = (img.float().abs().amax(dim=1, keepdim=True) > 1e-3).float()
     phi_tissue = (F.interpolate(tissue_full, size=coarse_size, mode="trilinear", align_corners=False) > 0.25).to(torch.uint8)
 
-    has_seg = mask is not None
+    has_seg = (mask is not None) and bool((mask > 0.5).any().item())
     if has_seg:
-        m = mask.float()
+        m = (mask > 0.5).float()
         if m.dim() == 4:
             m = m.unsqueeze(0)
         if m.shape[1] == 1:
             m = m.repeat(1, 2, 1, 1, 1)
         elif m.shape[1] > 2:
             m = m[:, :2]
-        tumor_vol_vox = float((m > 0.5).sum().item())
+        # Union across compartments avoids double-counting 2-channel tumor masks
+        tumor_vol_vox = float((m.amax(dim=1) > 0.5).sum().item())
         seg_half = (F.interpolate(m, size=half_size, mode="nearest") > 0.5).to(torch.uint8)
         seg_coarse = torch.clamp(F.interpolate(m, size=coarse_size, mode="area"), 0.0, 1.0)
     else:

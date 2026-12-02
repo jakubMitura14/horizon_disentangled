@@ -50,7 +50,14 @@ class Stage1ImagingVisitDataset(Dataset):
         rec = self.img_ds[self.patient_indices[idx]]
         visits = [v for v in rec["visits"] if v.get("has_image") and v.get("image") is not None]
         v0 = visits[0]
-        rano_best = max((int(v.get("rano_ordinal", -2)) for v in visits), default=-2)
+        # First post-baseline evaluable RANO score (falls back to evaluable baseline if single/postop-only),
+        # avoiding lifetime max() collapse to end-stage progression (91% PD).
+        post_eval_rano = [int(v.get("rano_ordinal", -2)) for v in visits[1:] if int(v.get("rano_ordinal", -2)) >= 0]
+        if post_eval_rano:
+            rano_target = post_eval_rano[0]
+        else:
+            eval_rano = [int(v.get("rano_ordinal", -2)) for v in visits if int(v.get("rano_ordinal", -2)) >= 0]
+            rano_target = eval_rano[0] if eval_rano else int(v0.get("rano_ordinal", -2))
         return {
             "uid": rec["uid"],
             "domain": rec["domain"],
@@ -62,7 +69,7 @@ class Stage1ImagingVisitDataset(Dataset):
             "os_weeks": torch.tensor(rec["os_weeks"], dtype=torch.float32),
             "event": torch.tensor(rec["event"], dtype=torch.long),
             "pcr": torch.tensor(rec["pcr"], dtype=torch.long),
-            "rano_ordinal": torch.tensor(rano_best, dtype=torch.long),
+            "rano_ordinal": torch.tensor(rano_target, dtype=torch.long),
         }
 
 

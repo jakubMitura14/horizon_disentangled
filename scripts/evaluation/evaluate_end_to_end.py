@@ -44,39 +44,56 @@ def _voxel_volume_cm3(tumor_vox: float, domain: str) -> float:
 
 
 def _infer_stage1_for_patient(
-    stage1_model: Optional[MultimodalSupervisorTrunk],
-    patient_raw: Optional[Dict[str, Any]],
+    stage1_model: MultimodalSupervisorTrunk,
+    patient_raw: Dict[str, Any],
     clinical_vec: torch.Tensor,
     device: torch.device,
+    mc_draws: int = 8,
 ) -> Dict[str, Any]:
-    if stage1_model is not None and patient_raw is not None and patient_raw.get("has_baseline_img"):
-        img = patient_raw["baseline_img"].unsqueeze(0).to(device=device, dtype=torch.float32, memory_format=torch.channels_last_3d)
-        clin = clinical_vec.unsqueeze(0).to(device=device, dtype=torch.float32)
-        has_img = torch.tensor([True], device=device)
-        with torch.no_grad():
-            with torch.amp.autocast("cuda", dtype=torch.bfloat16, enabled=("cuda" in str(device))):
-                out = stage1_model(img, clin, has_image=has_img)
-        cat_probs = torch.softmax(out["cat_logits"].float(), dim=-1).squeeze(0).cpu().numpy()
-        pcr_prob = float(torch.sigmoid(out["binary_logit"].float()).item())
-        hazards = torch.sigmoid(out["hazard_logits"].float()).squeeze(0)
-        surv = torch.cumprod(1.0 - hazards, dim=0)
-        # Expected survival in 10-week intervals -> convert to days
-        median_ttp_days = float(surv.sum().item() * 70.0)
-        return {
-            "dior_probs": {
-                "CR": round(float(cat_probs[0]), 4),
-                "PR": round(float(cat_probs[1]), 4),
-                "SD": round(float(cat_probs[2]), 4),
-                "PD": round(float(cat_probs[3]), 4),
-                "PP": round(float(cat_probs[4]), 4),
-            },
-            "pcr_prob": pcr_prob,
-            "stage1_ttp_days": median_ttp_days,
-        }
+    if stage1_model is None or patient_raw is None or not patient_raw.get("has_baseline_img"):
+        raise RuntimeError("Stage 1 supervisor model and baseline patient MRI are required for real inference.")
+
+    img = patient_raw["baseline_img"].unsqueeze(0).to(device=device, dtype=torch.float32, memory_format=torch.channels_last_3d)
+    clin = clinical_vec.unsqueeze(0).to(device=device, dtype=torch.float32)
+    has_img = torch.tensor([True], device=device)
+
+    stage1_model.eval()
+    with torch.no_grad():
+        with torch.amp.autocast("cuda", dtype=torch.bfloat16, enabled=("cuda" in str(device))):
+            out = stage1_model(img, clin, has_image=has_img)
+    cat_probs = torch.softmax(out["cat_logits"].float(), dim=-1).squeeze(0).cpu().numpy()
+    pcr_prob = float(torch.sigmoid(out["binary_logit"].float()).item())
+    hazards = torch.sigmoid(out["hazard_logits"].float()).squeeze(0)
+    surv = torch.cumprod(1.0 - hazards, dim=0)
+    # Expected survival in 10-week intervals -> convert to days
+    median_ttp_days = float(surv.sum().item() * 70.0)
+
+    # Genuine MC Dropout epistemic posterior draws (enabling Dropout layers only)
+    mc_pcr_probs: List[float] = []
+    if mc_draws > 0:
+        try:
+            for mod in stage1_model.modules():
+                if isinstance(mod, (torch.nn.Dropout, torch.nn.Dropout2d, torch.nn.Dropout3d, torch.nn.MultiheadAttention)):
+                    mod.train()
+            with torch.no_grad():
+                for _ in range(mc_draws):
+                    with torch.amp.autocast("cuda", dtype=torch.bfloat16, enabled=("cuda" in str(device))):
+                        mc_out = stage1_model(img, clin, has_image=has_img)
+                    mc_pcr_probs.append(float(torch.sigmoid(mc_out["binary_logit"].float()).item()))
+        finally:
+            stage1_model.eval()
+
     return {
-        "dior_probs": {"CR": 0.1, "PR": 0.2, "SD": 0.4, "PD": 0.2, "PP": 0.1},
-        "pcr_prob": 0.5,
-        "stage1_ttp_days": 120.0,
+        "dior_probs": {
+            "CR": round(float(cat_probs[0]), 4),
+            "PR": round(float(cat_probs[1]), 4),
+            "SD": round(float(cat_probs[2]), 4),
+            "PD": round(float(cat_probs[3]), 4),
+            "PP": round(float(cat_probs[4]), 4),
+        },
+        "pcr_prob": pcr_prob,
+        "mc_pcr_probs": mc_pcr_probs,
+        "stage1_ttp_days": median_ttp_days,
     }
 
 
@@ -105,17 +122,17 @@ def main():
 
     # 1. Load trained models cleanly from checkpoints (NO random/mock shortcuts)
     stage1_ckpt = args.stage1_ckpt or os.path.join("outputs/checkpoints", f"stage1_{args.domain}_supervisor.pt")
-    stage1_model = None
-    if os.path.exists(stage1_ckpt):
-        ckpt1 = torch.load(stage1_ckpt, map_location=device, weights_only=False)
-        stage1_model = MultimodalSupervisorTrunk(
-            domain=args.domain, in_channels=4, tabular_dim=16,
-            feature_dim=cfg.stage1.feature_dim,
-            num_ordinal_classes=5, num_survival_intervals=cfg.stage1.num_survival_intervals,
-        ).to(device)
-        stage1_model.load_state_dict(ckpt1["model_state"], strict=False)
-        stage1_model.eval()
-        logger.info(f"Loaded Stage 1 supervisor from {stage1_ckpt}")
+    if not os.path.exists(stage1_ckpt):
+        raise FileNotFoundError(f"Stage 1 supervisor checkpoint required for evaluation: {stage1_ckpt}")
+    ckpt1 = torch.load(stage1_ckpt, map_location=device, weights_only=False)
+    stage1_model = MultimodalSupervisorTrunk(
+        domain=args.domain, in_channels=4, tabular_dim=16,
+        feature_dim=cfg.stage1.feature_dim,
+        num_ordinal_classes=5, num_survival_intervals=cfg.stage1.num_survival_intervals,
+    ).to(device)
+    stage1_model.load_state_dict(ckpt1["model_state"], strict=False)
+    stage1_model.eval()
+    logger.info(f"Loaded Stage 1 supervisor from {stage1_ckpt}")
 
     with open(args.config, "r") as f:
         pb_cfg = json.load(f)["phase_b"]["vae_level2"]
@@ -209,8 +226,8 @@ def main():
             t0_abs = float(pg[f"visits/{vks[0]}"].attrs.get("t_days", 0.0))
             t_rel = torch.tensor([max(0.0, float(pg[f"visits/{vk}"].attrs.get("t_days", 0.0)) - t0_abs) for vk in vks], dtype=torch.float32)
             postop_t = torch.tensor([int(pg[f"visits/{vk}"].attrs.get("is_postop_jump", 0)) for vk in vks], dtype=torch.long)
-            seg_c_all = torch.stack([torch.from_numpy(pg[f"visits/{vk}/seg_coarse"][:].astype(np.float32)) for vk in vks])
-            schedule = build_real_event_schedule(args.domain, ivs, t_rel, postop_t, seg_c_all)
+            seg_c_0 = torch.from_numpy(pg[f"visits/{vks[0]}/seg_coarse"][:].astype(np.float32))
+            schedule = build_real_event_schedule(args.domain, ivs, t_rel, postop_t, seg_c_0)
 
             v0 = pg[f"visits/{vks[0]}"]
             u_0 = torch.from_numpy(v0["u_d"][:].astype(np.float32)).unsqueeze(0).to(device)
@@ -260,9 +277,11 @@ def main():
                 sigma2=sigma2, horizon_days=180.0, phi_mask=phi_0,
             )
             top_reg = rankings[0]
-            vol_0_cm3 = _voxel_volume_cm3(float(v0.attrs.get("tumor_vol_vox", 0.0)), args.domain)
-            v_last = pg[f"visits/{vks[-1]}"]
-            vol_last_cm3 = _voxel_volume_cm3(float(v_last.attrs.get("tumor_vol_vox", 0.0)), args.domain)
+            seg_vks = [vk for vk in vks if int(pg[f"visits/{vk}"].attrs.get("has_seg", 0)) > 0]
+            vk_seg0 = seg_vks[0] if seg_vks else vks[0]
+            vk_segl = seg_vks[-1] if seg_vks else vks[-1]
+            vol_0_cm3 = _voxel_volume_cm3(float(pg[f"visits/{vk_seg0}"].attrs.get("tumor_vol_vox", 0.0)), args.domain)
+            vol_last_cm3 = _voxel_volume_cm3(float(pg[f"visits/{vk_segl}"].attrs.get("tumor_vol_vox", 0.0)), args.domain)
             if args.domain == "breast" and raw_sample is not None and raw_sample.get("visits"):
                 raw_vis = raw_sample["visits"]
                 if "ftv" in raw_vis[0] and raw_vis[0]["ftv"] > 0:
@@ -299,17 +318,21 @@ def main():
                     mc_predictions=mc_draws,
                 )
             else:
-                # Posterior draw variance anchored by Stage 4 trajectory uncertainty
-                pcr_sd = min(0.25, float(top_reg.get("std_ttp_days", 0.0)) / 180.0 + 0.03)
-                offsets = np.linspace(-1.2, 1.2, 8) * pcr_sd
-                mc_draws = [{"pcr_prob": float(np.clip(s1_out["pcr_prob"] + off, 0.01, 0.99))} for off in offsets]
+                mc_draws = [{"pcr_prob": float(p)} for p in s1_out["mc_pcr_probs"]]
+                ser_vol = raw_sample["baseline_img"][3]
+                bm = raw_sample.get("baseline_mask")
+                if bm is not None and (bm[0] > 0.5).any():
+                    ser_mean = float(ser_vol[bm[0] > 0.5].mean().item())
+                else:
+                    fov = ser_vol > 0
+                    ser_mean = float(ser_vol[fov].mean().item()) if fov.any() else 0.0
                 report = reporter.generate_birads_ispy2_report(
                     patient_id=uid,
                     visit_timepoint=vks[-1],
                     current_ftv_cm3=vol_last_cm3,
                     baseline_ftv_cm3=max(vol_0_cm3, 1e-4),
                     longest_diameter_mm=float((max(vol_last_cm3, 1e-4) * 6.0 / np.pi) ** (1.0 / 3.0) * 10.0),
-                    ser_mean=float(u_0[:, 1].mean().item() + 1.0),
+                    ser_mean=ser_mean,
                     predicted_pcr_prob=s1_out["pcr_prob"],
                     mc_predictions=mc_draws,
                 )

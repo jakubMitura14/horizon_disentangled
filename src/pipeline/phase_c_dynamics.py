@@ -40,20 +40,24 @@ def build_real_event_schedule(
     is_postop: torch.Tensor,
     seg_coarse: torch.Tensor,
 ) -> List[Dict[str, Any]]:
-    """Construct real discrete treatment jump events from clinical intervention records & MRIs."""
+    """Construct discrete treatment jump events strictly from baseline anatomy & treatment schedule."""
     schedule: List[Dict[str, Any]] = []
     t_max = float(t_days[-1].item()) if len(t_days) > 0 else 0.0
+    # Strictly use baseline (t=0) lesion mask so zero future scan information ever enters the ODE
+    seg_0 = seg_coarse[0] if seg_coarse.dim() == 5 else seg_coarse
+    baseline_cavity = (seg_0.amax(dim=0, keepdim=True) > 0.05).float().unsqueeze(0)  # (1, 1, D, H, W)
 
-    # 1. Surgical resection shocks inferred from postop jump annotations & cavity subtraction
+    # 1. Surgical resection shocks from clinical postop timing and baseline lesion extent
+    resection_applied = False
     for k in range(1, len(t_days)):
-        if int(is_postop[k].item()) == 1 and domain == "gbm":
+        if int(is_postop[k].item()) == 1 and domain == "gbm" and not resection_applied:
             t_jump = 0.5 * (float(t_days[k - 1].item()) + float(t_days[k].item()))
-            cavity = (torch.clamp(seg_coarse[k - 1] - seg_coarse[k], min=0.0).sum(dim=0, keepdim=True) > 0.05).float()
             schedule.append({
                 "t": max(t_jump, float(t_days[k - 1].item()) + 1e-2),
                 "type": "resection",
-                "cavity_mask": cavity.unsqueeze(0),  # (1, 1, D, H, W)
+                "cavity_mask": baseline_cavity.clone(),
             })
+            resection_applied = True
 
     # 2. Structured intervention table records
     if interventions is not None and len(interventions) > 0:
@@ -153,7 +157,7 @@ class LatentTrajectoryDataset(Dataset):
         t_days_t = torch.tensor(t_days_list, dtype=torch.float32)
         postop_t = torch.tensor(postop_list, dtype=torch.long)
         seg_t = torch.stack(seg_list)
-        schedule = build_real_event_schedule(domain, ivs, t_days_t, postop_t, seg_t)
+        schedule = build_real_event_schedule(domain, ivs, t_days_t, postop_t, seg_t[0])
 
         return {
             "uid": uid,

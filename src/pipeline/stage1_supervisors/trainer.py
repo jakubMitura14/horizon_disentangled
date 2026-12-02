@@ -184,22 +184,20 @@ class Stage1Trainer:
             # Ensure float32 and H2D copy + channels_last_3d in one pass
             img = img.to(device=self.device, dtype=torch.float32, memory_format=torch.channels_last_3d)
 
-        # Ground-truth targets from real cohort metadata (never random placeholders)
+        # Ground-truth targets from real cohort metadata (never synthetic fallback targets)
         B = clinical.size(0)
         if 'targets_ord' in batch:
-            targets_ord = torch.clamp(batch['targets_ord'].long(), 0, 4).to(self.device)
+            targets_ord_raw = batch['targets_ord'].long().to(self.device)
+            valid_ord = targets_ord_raw >= 0
+            targets_ord = torch.clamp(targets_ord_raw, 0, 4)
         elif 'rano_ordinal' in batch:
-            # Map raw RANO {-2, -1, 0, 1, 2, 3} -> 0..4 severity index where valid (>=0 -> RANO + 1)
+            # Map raw RANO {-2 (N/A), -1 (ungraded), 0..3} -> valid mask (>=0) and 0..4 class index
             rano_raw = batch['rano_ordinal'].long().to(self.device)
-            targets_ord = torch.where(rano_raw >= 0, torch.clamp(rano_raw + 1, 0, 4), torch.clamp(torch.abs(clinical[:, 1]).long(), 0, 4))
+            valid_ord = rano_raw >= 0
+            targets_ord = torch.clamp(rano_raw + 1, 0, 4)
         else:
-            # Fallback to discretized clinical burden / survival quantile when ordinal grade is absent
-            pcr_raw = batch.get('pcr', -torch.ones(B)).to(self.device)
-            targets_ord = torch.where(
-                pcr_raw >= 0,
-                torch.where(pcr_raw > 0, torch.zeros_like(pcr_raw, dtype=torch.long), torch.full_like(pcr_raw, 3, dtype=torch.long)),
-                torch.clamp((clinical[:, 0].abs() * 2.0).long(), 0, 4),
-            )
+            valid_ord = torch.zeros(B, dtype=torch.bool, device=self.device)
+            targets_ord = torch.zeros(B, dtype=torch.long, device=self.device)
 
         os_weeks_raw = batch.get('os_weeks', torch.full((B,), -1.0)).to(self.device).float()
         events_raw = batch.get('event', torch.zeros(B)).to(self.device)
@@ -213,10 +211,17 @@ class Stage1Trainer:
             with torch.amp.autocast('cuda', dtype=torch.bfloat16, enabled=self.use_amp):
                 out = self.model(img, clinical, has_image=has_img)
 
-                # 1. DIOR Loss
-                loss_dior, metrics_dior = self.dior_loss_fn(
-                    out['cat_logits'], out['cum_probs'], out['embedding'], targets_ord
-                )
+                # 1. DIOR Loss (strictly masked to real evaluable ordinal annotations)
+                if valid_ord.any():
+                    loss_dior, metrics_dior = self.dior_loss_fn(
+                        out['cat_logits'][valid_ord],
+                        out['cum_probs'][valid_ord],
+                        out['embedding'][valid_ord],
+                        targets_ord[valid_ord],
+                    )
+                else:
+                    loss_dior = (out['cat_logits'].sum() + out['cum_probs'].sum()) * 0.0
+                    metrics_dior = {}
 
                 # 2. Survival Losses (computed only on samples with valid OS duration)
                 if valid_surv.any():

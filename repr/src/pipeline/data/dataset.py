@@ -31,7 +31,7 @@ class MultimodalOncologyDataset(Dataset):
     """
     def __init__(
         self,
-        vds_path: str = "/DATA/horizon_disentangled/hdf5/horizon_master.vds.h5",
+        vds_path: str = "data/hdf5/horizon_master.vds.h5",
         split: Optional[int] = None,
         domain: Optional[str] = None,
         cohort: Optional[str] = None,
@@ -202,8 +202,9 @@ class MultimodalOncologyDataset(Dataset):
                         has_image = True
                         if 'seg_tumor' in v_sub:
                             raw_mask = v_sub['seg_tumor'][:]
-                            mask_std = standardize_spatial_shape(raw_mask, self.breast_shape)
-                            mask_tensor = torch.from_numpy(mask_std)
+                            if raw_mask.size > 0 and raw_mask.max() > 0:
+                                mask_std = standardize_spatial_shape(raw_mask, self.breast_shape)
+                                mask_tensor = torch.from_numpy(mask_std)
                     elif 'ispy2_kinetic' in v_sub:
                         # I-SPY 2 (3, Y, X, Z) [SER, PE2, PE5]
                         raw_kin = v_sub['ispy2_kinetic'][:]
@@ -219,8 +220,13 @@ class MultimodalOncologyDataset(Dataset):
                         has_image = True
                         if 'seg_tumor' in v_sub:
                             raw_mask = v_sub['seg_tumor'][:]
-                            mask_std = standardize_spatial_shape(raw_mask, self.breast_shape)
-                            mask_tensor = torch.from_numpy(mask_std)
+                            if raw_mask.size > 0 and raw_mask.max() > 0:
+                                # I-SPY2 UCSF Analysis Mask stores exclusion bits in ch0 (bit 5=32 outside VOI,
+                                # bits 0/4=PE/kinetic exclusions); voxels == 0 inside active mask are true FTV.
+                                ftv_bin = (raw_mask[0] == 0).astype(np.float32)
+                                mask_2ch = np.stack([ftv_bin, ftv_bin], axis=0)
+                                mask_std = standardize_spatial_shape(mask_2ch, self.breast_shape)
+                                mask_tensor = torch.from_numpy(mask_std)
 
                 v_dict['has_image'] = has_image
                 v_dict['image'] = img_tensor

@@ -55,16 +55,12 @@ This document explains in detail **what we want to achieve** scientifically, alg
   - `stage2_causal_vae`: `325/330` tensors, `grad_norm=0.1396`, loss `0.0123→0.0087`
   - `stage4_gbm_dynamics`: `60/64` tensors (spectral buffers excluded), `grad_norm=624.0`, loss `-64.0→-91.5`
 
-### Goal 5: Zero-Mock End-to-End Oncology Training & Held-Out Digital-Twin Validation
-- **What we replaced**: Eliminated every synthetic placeholder batch, `torch.randint` label, `phi=0`, `disp=0` warper, unbounded negative `vCLUB` divergence, `MedVAE` 43 GiB bottleneck OOM, `static_clinical` target-column leakage (`lumiere` indices 3–4, `ispy2` index 1), and multi-GPU RK4 DDP reducer mismatch.
-- **Measured End-to-End Held-Out (`split=2`) Results**:
-  - **GBM (LUMIERE, `N=64 train / 14 val / 13 test`, 638 visits)**:
-    - Stage 1 (leak-free `BrainSegFounder`): `c_index=0.605`, `dior_acc=0.923`, `dior_mae=0.077` (`Job 3149188`)
-    - Stage 2 Causal VAE + Stage 3 OOD (`horizon_e2e_gbm_clean`): held-out `val_recon_l1=0.0368`, `val_tumor_dice=0.2738`; Stage 3 OOD calibrated (`threshold_95=2.7419` on 4-GPU run)
-    - Stage 4 GBM PDE-NJDE: held-out `split=2` trajectory MSE **`0.24463`** beats persistence baseline **`0.26920`** (`horizon_e2e_gbm_clean`)
-    - Stage 5 Digital Twin: `13/13` individualized MC regimen rankings (`utility 77.4–125.3`), Darcy-warped 3D decoded volumes (`darcy_warped_3d_decoded=true`), `mean_concordance=0.846`, and EU AI Act Art. 10–15 `Compliant` / `Active`
-  - **Breast (I-SPY2, `N=270 train / 116 val+test trajectories`, 1,421 visits)**:
-    - Stage 1 (leak-free `SuPreM`): held-out `test pcr_auroc=0.540` (val peak `0.597`), `pcr_acc=0.672`, `pcr_brier=0.220` (`Job 3149189`)
-    - Stage 2 Causal VAE + Stage 3 OOD (`Job 3150464` + E2E): held-out `val_recon_l1=0.0282`, **`val_tumor_dice=0.9633`**
-    - Stage 4 Breast Fast-Slow PDE-NJDE: held-out `split=2` trajectory MSE **`7.5731` beats persistence `14.3259` (`-47.1%`)** (`20` held-out patients)
-    - Stage 5 Digital Twin: `20/20` patients (`mean_concordance=0.976`), `darcy_warped_3d_decoded=true`, EU AI Act Art. 10–15 `Compliant` / `Active`
+### Goal 5: Zero-Mock, Zero-Leakage End-to-End Oncology Training & Held-Out Digital-Twin Validation
+- **First-pass cleanup**: Eliminated every synthetic placeholder batch, `torch.randint` label, `phi=0`, `disp=0` warper, unbounded negative `vCLUB` divergence, `MedVAE` 43 GiB bottleneck OOM, `static_clinical` target-column leakage (`lumiere` indices 3–4, `ispy2` index 1), and multi-GPU RK4 DDP reducer mismatch.
+- **Second-pass forensic leak/stub/label fixes (Dec 2, 2026)**:
+  1. **Phase C / Stage 5 Future-Scan Leakage Removed**: `build_real_event_schedule()` (`phase_c_dynamics.py`) and `evaluate_end_to_end.py` now construct resection masks strictly from baseline `t=0` `seg_coarse[0]` rather than subtracting future `seg_coarse[k]` scans.
+  2. **Phase B Stage 1 Head Restored**: `_load_stage1_head()` + `_compute_stage1_risk_probs()` (`phase_b_latents.py`) execute the trained Stage 1 `TabularEncoder -> CrossAttentionFusion -> dior_cat` weights instead of the earlier placeholder `pass` + `np.tanh` summary.
+  3. **Breast I-SPY2 FTV Bitmask Fixed**: `dataset.py` now extracts real UCSF FTV lesion voxels (`raw_mask[0] == 0` when `raw_mask.max() > 0`) before `standardize_spatial_shape` (resolving the prior bug where nonzero exclusion/VOI bits labeled 3.6M–8.7M background voxels as tumor), and `phase_a_encode.py` computes single-compartment union `tumor_vol_vox`.
+  4. **Stage 1 Ordinal Supervision & RANO Target Cleaned**: `stage1_supervisors/trainer.py` masks `dior_loss_fn` strictly to `rano_ordinal >= 0` (removing pseudo-ordinal fallbacks on Breast and ungraded LUMIERE visits), and `real_dataset.py` targets the first post-baseline evaluable RANO visit instead of lifetime `max()` (which collapsed 91.1% of LUMIERE patients to `PD`).
+  5. **Real Stage 5 Uncertainty & Strict Checkpoints**: `evaluate_end_to_end.py` fails loudly without trained Stage 1 weights, draws Breast `pcr_prob` uncertainty via `M=8` MC Dropout forward passes, and computes lesion `ser_mean` inside the real tumor mask.
+- **Verification Status**: Clean from-scratch 4× GH200 verification runs (`FORCE_RETRAIN=1`) for GBM (`Job 3157659`) and Breast (`Job 3157660`) are queued on JUPITER `booster` awaiting node allocation; post-fix held-out `split=2` metrics will replace pre-audit reference results upon job completion.
