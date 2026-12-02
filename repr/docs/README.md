@@ -7,7 +7,8 @@ Detailed file-by-file and function-by-function technical reference for all code 
 | Document | Covers |
 |----------|--------|
 | [goals_and_objectives.md](goals_and_objectives.md) | **What we want to achieve**: scientific mission, HPC scaling/occupancy goals, bottlenecks solved, and target profiles |
-| [benchmark_and_slurm.md](benchmark_and_slurm.md) | `scripts/profile_scaling_benchmark.py` and the SLURM `.sbatch` job scripts (1–4 node scaling, HDF5 I/O, checkpoints) |
+| [end_to_end_pipeline.md](end_to_end_pipeline.md) | **Production E2E training & evaluation**: zero-mock Stage 1, Phases A/B/C, Stage 3 OOD calibration, and Stage 5 counterfactual reporting |
+| [benchmark_and_slurm.md](benchmark_and_slurm.md) | `scripts/profile_scaling_benchmark.py` and the SLURM `.sbatch` job scripts (E2E training + 1–4 node scaling microbenchmarks) |
 | [data_and_checkpoints.md](data_and_checkpoints.md) | Real HDF5 VDS DataLoader (`visit_dataset.py`), transforms, XNAT checkpoint downloader & validation |
 | [stage1_models.md](stage1_models.md) | `src/pipeline/stage1_supervisors/models.py` (Phase A encoders & supervisor trunk) |
 | [stage2_causal_vae.md](stage2_causal_vae.md) | `src/pipeline/stage2_causal_vae/architecture.py` & `medvae_backbone.py` (Phase B Causal VAE) |

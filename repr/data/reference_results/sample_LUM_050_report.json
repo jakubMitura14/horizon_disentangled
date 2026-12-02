@@ -1,0 +1,91 @@
+{
+  "schema_version": "RANO_2.0_JSON_v1",
+  "patient_id": "LUM_050",
+  "timepoint_days": 427.0,
+  "generation_method": "rule_based",
+  "quantitative_metrics": {
+    "current_tumor_volume_cm3": 1095.71,
+    "prior_tumor_volume_cm3": 212.17,
+    "volume_change_percentage": 416.43
+  },
+  "rano_assessment": {
+    "category": "Progressive_Disease",
+    "rule_based_category": "Progressive_Disease",
+    "confidence": 1.0,
+    "reasoning": "Rule-based volumetric assessment",
+    "key_findings": [],
+    "clinical_recommendation": "",
+    "risk_factors": [],
+    "dior_ordinal_probabilities": {
+      "CR": 0.0582,
+      "PR": 0.0751,
+      "SD": 0.0005,
+      "PD": 0.0669,
+      "PP": 0.7993
+    },
+    "median_ttp_days": 131.2,
+    "ci95_ttp_days": [
+      19.5,
+      243.0
+    ]
+  },
+  "hallucination_audit": {
+    "num_posterior_draws": 8,
+    "concordance_rate": 1.0,
+    "concordance_warning": false,
+    "vlm_rule_agreement": true,
+    "divergence_details": "Concordant consensus."
+  },
+  "counterfactual_regimen_ranking": [
+    {
+      "regimen": "ShortCourse_RT_25Gy",
+      "utility_score": 102.75246721205501,
+      "mean_ttp_days": 131.25,
+      "std_ttp_days": 56.99506557588999,
+      "ci95_ttp": [
+        19.53967147125563,
+        242.96032852874436
+      ],
+      "mean_final_volume": 738.1452932357788,
+      "std_final_volume": 473.9792933545406,
+      "num_draws": 16
+    },
+    {
+      "regimen": "Hypofractionated_RT_40Gy_TMZ",
+      "utility_score": 91.19424717758704,
+      "mean_ttp_days": 121.875,
+      "std_ttp_days": 61.3615056448259,
+      "ci95_ttp": [
+        1.6064489361412484,
+        242.14355106385875
+      ],
+      "mean_final_volume": 746.6615018844604,
+      "std_final_volume": 491.833447326333,
+      "num_draws": 16
+    },
+    {
+      "regimen": "Standard_RT_60Gy_TMZ",
+      "utility_score": 88.18019484660536,
+      "mean_ttp_days": 120.0,
+      "std_ttp_days": 63.63961030678928,
+      "ci95_ttp": [
+        0.0,
+        244.73363620130698
+      ],
+      "mean_final_volume": 805.0203790664673,
+      "std_final_volume": 447.26141904542726,
+      "num_draws": 16
+    }
+  ],
+  "ground_truth_outcomes": {
+    "split": 2,
+    "os_weeks": 62.0,
+    "event": 1,
+    "pcr": -1,
+    "ood_flag_v0": 0,
+    "ood_score_v0": 1.2342982292175293,
+    "mean_traj_u_mse": 0.4870389774441719,
+    "mean_persist_u_mse": 0.6087149605154991,
+    "darcy_warped_3d_decoded": true
+  }
+}

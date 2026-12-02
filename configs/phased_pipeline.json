@@ -13,33 +13,33 @@
                         "weights": "models/SuPreM/supervised_suprem_swinunetr_2100.pth",
                         "feature_size": 48,
                         "depths": [2, 2, 2, 2],
-                        "in_channels": 3,
+                        "in_channels": 4,
                         "feature_dim": 768,
-                        "notes": "2100 CT volumes, general anatomy, good breast baseline"
+                        "notes": "2100 CT volumes, adapted 1ch->4ch for breast/general anatomy"
                     },
                     "suprem_ssl": {
                         "weights": "models/SuPreM/self_supervised_nv_swin_unetr_50000.pth",
                         "feature_size": 48,
                         "depths": [2, 2, 2, 2],
-                        "in_channels": 1,
+                        "in_channels": 4,
                         "feature_dim": 768,
-                        "notes": "50K CTs self-supervised, single channel"
+                        "notes": "50K CTs self-supervised, adapted 1ch->4ch"
                     },
                     "vocomni_h": {
                         "weights": "models/VoCo/VoComni_H.pt",
                         "feature_size": 192,
                         "depths": [2, 2, 2, 2],
-                        "in_channels": 3,
+                        "in_channels": 4,
                         "feature_dim": 3072,
-                        "notes": "1.16B params, 160K CTs, highest capacity"
+                        "notes": "1.16B params, 160K CTs, adapted 1ch->4ch"
                     },
                     "vocomni_l": {
                         "weights": "models/VoCo/VoComni_L.pt",
                         "feature_size": 48,
                         "depths": [2, 2, 2, 2],
-                        "in_channels": 3,
+                        "in_channels": 4,
                         "feature_dim": 768,
-                        "notes": "Lighter VoCo, same arch as SuPreM"
+                        "notes": "Lighter VoCo, adapted 1ch->4ch"
                     },
                     "brainsegfounder_brats": {
                         "weights": "models/BrainSegFounder/model_weights_BRATS-pretrain.pt",
@@ -93,15 +93,17 @@
     "phase_b": {
         "description": "Causal VAE Level 2 disentanglement on cached features",
         "training": {
-            "epochs": 100,
+            "epochs": 60,
             "lr": 2e-4,
             "weight_decay": 1e-4,
             "warmup_epochs": 5,
-            "batch_size": 16,
+            "batch_size": 8,
             "gradient_accumulation_steps": 1
         },
         "vae_level2": {
-            "l2_channels": 64,
+            "in_channels": 4,
+            "anatomy_channels": 4,
+            "l2_channels": 256,
             "convnext_blocks": 2,
             "disease_spatial_channels": 8,
             "disease_global_dim": 64,
@@ -126,8 +128,8 @@
     "phase_c": {
         "description": "NJDE longitudinal dynamics on cached latents",
         "training": {
-            "epochs": 50,
-            "lr": 1e-3,
+            "epochs": 40,
+            "lr": 1e-4,
             "weight_decay": 1e-5,
             "warmup_epochs": 3,
             "batch_size": 32,

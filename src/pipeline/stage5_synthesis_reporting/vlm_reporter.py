@@ -13,6 +13,7 @@ Architecture per main_pipeline.md Section 2.4:
   - 8-draw Monte Carlo concordance audit for hallucination detection
 """
 
+import os
 import json
 import logging
 import numpy as np
@@ -57,12 +58,21 @@ class VLMReportGenerator:
         self.tokenizer = None
         self._loaded = False
         
-        # Default model paths
+        # Default model paths (auto-resolve local models/ before legacy /DATA path)
         if model_path is None:
-            if model_name == "medgemma":
-                self.model_path = "/DATA/horizon_disentangled/models/medgemma-1.5-4b-it"
-            elif model_name == "med3dvlm":
-                self.model_path = "/DATA/horizon_disentangled/models/Med3DVLM"
+            model_subpath = {
+                "medgemma": "medgemma-1.5-4b-it",
+                "med3dvlm": "Med3DVLM",
+                "braingemma3d": "BrainGemma3D",
+            }.get(model_name)
+            if model_subpath is not None:
+                candidates = [
+                    Path(os.environ.get("HORIZON_MODELS_DIR", "models")) / model_subpath,
+                    Path("/e/project1/numedai-scale/mitura1/horizon_data/models") / model_subpath,
+                    Path("/DATA/horizon_disentangled/models") / model_subpath,
+                ]
+                resolved = next((p for p in candidates if p.exists()), candidates[0])
+                self.model_path = str(resolved)
             else:
                 self.model_path = None
         else:

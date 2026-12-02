@@ -579,19 +579,19 @@ def wrap_model_for_cluster(model: nn.Module, config) -> nn.Module:
     import torch.distributed as dist
     from torch.nn.parallel import DistributedDataParallel as DDP
 
-    # Retrieve compile mode from config (default: max-autotune profiles fastest kernels)
+    use_compile = getattr(config.hardware, 'use_compile', True)
     compile_mode = getattr(config.hardware, 'compile_mode', 'max-autotune')
     nccl_bucket_mb = getattr(config.hardware, 'nccl_bucket_cap_mb', 50)
 
     if not dist.is_initialized():
-        # Single GPU: just compile
-        try:
-            import torch._dynamo
-            torch._dynamo.config.suppress_errors = True
-            model = torch.compile(model, mode=compile_mode, dynamic=True)
-            print(f"[cluster] torch.compile applied (single GPU, mode={compile_mode})")
-        except Exception as e:
-            print(f"[cluster] torch.compile skipped: {e}")
+        if use_compile:
+            try:
+                import torch._dynamo
+                torch._dynamo.config.suppress_errors = True
+                model = torch.compile(model, mode=compile_mode, dynamic=True)
+                print(f"[cluster] torch.compile applied (single GPU, mode={compile_mode})")
+            except Exception as e:
+                print(f"[cluster] torch.compile skipped: {e}")
         return model
 
     # Check if this is a large model that needs FSDP-2
@@ -633,12 +633,13 @@ def wrap_model_for_cluster(model: nn.Module, config) -> nn.Module:
                        static_graph=True)
 
     # Gap 4 — torch.compile after distribution wrapper
-    try:
-        import torch._dynamo
-        torch._dynamo.config.suppress_errors = True
-        model = torch.compile(model, mode=compile_mode, dynamic=True, fullgraph=False)
-        print(f"[cluster] torch.compile applied (mode={compile_mode})")
-    except Exception as e:
-        print(f"[cluster] torch.compile skipped: {e}")
+    if use_compile:
+        try:
+            import torch._dynamo
+            torch._dynamo.config.suppress_errors = True
+            model = torch.compile(model, mode=compile_mode, dynamic=True, fullgraph=False)
+            print(f"[cluster] torch.compile applied (mode={compile_mode})")
+        except Exception as e:
+            print(f"[cluster] torch.compile skipped: {e}")
 
     return model

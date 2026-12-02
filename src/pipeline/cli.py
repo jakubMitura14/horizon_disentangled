@@ -20,15 +20,7 @@ import os
 import torch
 from contextlib import nullcontext
 
-# Ensure correct libstdc++
-os.environ.setdefault(
-    "LD_LIBRARY_PATH",
-    "/DATA/conda/envs/nukl-to-ct/lib:" + os.environ.get("LD_LIBRARY_PATH", "")
-)
-
-# ─── Global GPU performance settings ──────────────────────────────────────────
-# 'high' precision: uses TF32 on Ampere/Hopper (2× throughput vs FP32).
-# H200 TensorCores: ~990 TF32 TFLOPS vs 495 FP32 TFLOPS.
+# Respect cluster-provided library paths cleanly (do not hardcode stale /DATA paths)
 torch.set_float32_matmul_precision("high")
 # HDF5 file locking: disable for read-only cluster shared filesystems (NFS/Lustre)
 os.environ.setdefault("HDF5_USE_FILE_LOCKING", "FALSE")

@@ -117,6 +117,7 @@ class BreastFastSlowBiophysicalPDE(nn.Module):
             self.spectral_lap = SpectralLaplacian3D(spatial_shape=latent_shape, dx_mm=dx_mm)
 
         self.tofts_op = ExtendedToftsObservationOperator()
+        self.raw_rates = nn.Parameter(torch.tensor([-4.0, -4.5, -4.5, -5.0], dtype=torch.float32))
 
         # Neural reaction closure — deeper 3-layer with GroupNorm
         self.reaction_net = nn.Sequential(
@@ -131,6 +132,8 @@ class BreastFastSlowBiophysicalPDE(nn.Module):
             nn.GELU(),
             nn.Conv3d(32, 8, kernel_size=3, padding=1),
         )
+        nn.init.zeros_(self.reaction_net[-1].weight)
+        nn.init.zeros_(self.reaction_net[-1].bias)
 
         # Neoadjuvant chemotherapy jump shock network g_theta_NACT — deeper
         self.g_nact = nn.Sequential(
@@ -141,6 +144,8 @@ class BreastFastSlowBiophysicalPDE(nn.Module):
             nn.GELU(),
             nn.Conv3d(32, 8, kernel_size=1),
         )
+        nn.init.normal_(self.g_nact[-1].weight, std=1e-2)
+        nn.init.zeros_(self.g_nact[-1].bias)
 
     def forward_continuous_deriv(
         self,
@@ -155,31 +160,33 @@ class BreastFastSlowBiophysicalPDE(nn.Module):
         v_e = torch.sigmoid(u_d[:, 2:3]) * 0.9 + 0.05
         v_p = torch.sigmoid(u_d[:, 3:4]) * 0.3
 
+        r_diff, r_prolif, r_ktrans, r_vasc = (torch.sigmoid(self.raw_rates) * 0.05).unbind()
+
         # Diffusion term
         if self.use_spectral:
             lap_uc = self.spectral_lap(u_c)
         else:
             from src.pipeline.stage4_dynamics.gbm_biophysical import FiniteDifference3D
             lap_uc = FiniteDifference3D.laplacian(u_c, self.dx)
-        diff_term = self.diff_b * lap_uc
+        diff_term = r_diff * lap_uc
 
         # Proliferation: logistic expansion
-        prolif_uc = 0.02 * u_c * (1.0 - u_c)
+        prolif_uc = r_prolif * u_c * (1.0 - u_c)
         du_c = diff_term + prolif_uc
 
         # Vascular remodeling
-        dk_trans = -0.01 * k_trans
-        dv_e = 0.005 * (0.4 - v_e)
-        dv_p = 0.001 * (0.05 - v_p)
+        dk_trans = -r_ktrans * k_trans
+        dv_e = r_vasc * (0.4 - v_e)
+        dv_p = 0.2 * r_vasc * (0.05 - v_p)
 
         phys_deriv = torch.cat([du_c, dk_trans, dv_e, dv_p, torch.zeros_like(u_d[:, 4:])], dim=1)
 
-        # Neural closure
-        sys_snippet = v_sys[:, :16].unsqueeze(-1).unsqueeze(-1).unsqueeze(-1).expand(-1, -1, D, H, W)
+        # Bounded neural closure
+        sys_snippet = torch.tanh(v_sys[:, :16]).unsqueeze(-1).unsqueeze(-1).unsqueeze(-1).expand(-1, -1, D, H, W)
         neural_in = torch.cat([u_d, sys_snippet], dim=1)
-        f_psi = self.reaction_net(neural_in)
+        f_psi = torch.tanh(self.reaction_net(neural_in))
 
-        return phys_deriv + 0.1 * f_psi
+        return phys_deriv + 0.01 * f_psi
 
     def forward(
         self,

@@ -14,6 +14,7 @@ Example:
     >>> tagged = ood_filter.filter_and_tag_patients(patient_latents)
 """
 import os
+import numpy as np
 import torch
 import torch.nn as nn
 from typing import Dict, Any, List, Optional
@@ -103,12 +104,14 @@ class Stage3OODFilter:
         print(f"Stage 3 OOD Filter: {num_flagged}/{len(tagged_records)} visits flagged as anomalous.")
         return tagged_records
 
-    def save_checkpoint(self, path: str):
+    def save_checkpoint(self, path: str, barrier: bool = True):
         """Save checkpoint — rank-0 only to avoid write races on shared filesystems."""
         import torch.distributed as dist
         # Non-rank-0 processes wait at the barrier; rank-0 performs the write
-        if dist.is_initialized() and dist.get_rank() != 0:
+        if barrier and dist.is_initialized() and dist.get_rank() != 0:
             dist.barrier()
+            return
+        if dist.is_initialized() and dist.get_rank() != 0:
             return
         os.makedirs(os.path.dirname(path), exist_ok=True)
         torch.save({
@@ -122,5 +125,18 @@ class Stage3OODFilter:
         }, path)
         print(f"Stage 3 OOD checkpoint saved to {path}")
         # Signal all other ranks that the write is complete
-        if dist.is_initialized():
+        if barrier and dist.is_initialized():
             dist.barrier()
+
+    def load_checkpoint(self, path: str):
+        """Load trained Normality Manifold VAE and calibrated OOD scoring statistics."""
+        ckpt = torch.load(path, map_location=self.device, weights_only=False)
+        self.manifold_vae.load_state_dict(ckpt["manifold_vae_state"])
+        self.scorer.mu_rec = float(ckpt["mu_rec"])
+        self.scorer.sigma_rec = float(ckpt["sigma_rec"])
+        self.scorer.mu_knn = float(ckpt["mu_knn"])
+        self.scorer.sigma_knn = float(ckpt["sigma_knn"])
+        self.scorer.threshold = float(ckpt["threshold"])
+        if ckpt.get("ref_bank") is not None:
+            self.scorer.ref_bank = ckpt["ref_bank"].to(self.device)
+        self.manifold_vae.eval()

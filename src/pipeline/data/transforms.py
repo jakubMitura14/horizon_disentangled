@@ -25,16 +25,16 @@ def normalize_brain_sequence(arr: np.ndarray, mask: Optional[np.ndarray] = None)
         mask = (arr > 0)
     
     if np.any(mask):
-        p05, p995 = np.percentile(arr[mask], (0.5, 99.5))
-        arr = np.clip(arr, p05, p995)
-        mean_val = np.mean(arr[mask])
-        std_val = np.std(arr[mask])
+        p05, p995 = [float(v) for v in np.percentile(arr[mask], (0.5, 99.5))]
+        arr = np.clip(arr, np.float32(p05), np.float32(p995)).astype(np.float32)
+        mean_val = float(np.mean(arr[mask]))
+        std_val = float(np.std(arr[mask]))
         if std_val > 1e-6:
-            arr[mask] = (arr[mask] - mean_val) / std_val
+            arr[mask] = (arr[mask] - np.float32(mean_val)) / np.float32(std_val)
         else:
-            arr[mask] = arr[mask] - mean_val
-    arr[~mask] = 0.0
-    return arr
+            arr[mask] = arr[mask] - np.float32(mean_val)
+    arr[~mask] = np.float32(0.0)
+    return arr.astype(np.float32)
 
 def standardize_spatial_shape(arr: np.ndarray, target_shape: Tuple[int, int, int]) -> np.ndarray:
     """Center crops or symmetric zero-pads 3D/4D spatial dimensions to match target_shape."""
@@ -108,9 +108,9 @@ def build_physics_normalized_breast_dce(
         ser_arr = np.where(fov_mask, pe_early / denom_pe, 0.0)
     ser_arr = np.clip(ser_arr, 0.0, 3.0)
 
-    # Stack into 4 channels
-    stack = np.stack([s0_norm, pe_early, pe_late, ser_arr], axis=0)
-    return standardize_spatial_shape(stack, target_shape)
+    # Stack into 4 channels in float32
+    stack = np.stack([s0_norm, pe_early, pe_late, ser_arr], axis=0).astype(np.float32)
+    return standardize_spatial_shape(stack, target_shape).astype(np.float32)
 
 def build_multisequence_brain_mri(
     vol_4seq: np.ndarray,
@@ -124,5 +124,5 @@ def build_multisequence_brain_mri(
     norm_channels = []
     for c in range(C):
         norm_channels.append(normalize_brain_sequence(vol_4seq[c]))
-    stacked = np.stack(norm_channels, axis=0)
-    return standardize_spatial_shape(stacked, target_shape)
+    stacked = np.stack(norm_channels, axis=0).astype(np.float32)
+    return standardize_spatial_shape(stacked, target_shape).astype(np.float32)

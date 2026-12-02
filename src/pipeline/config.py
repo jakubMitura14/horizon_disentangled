@@ -92,12 +92,9 @@ class HardwareConfig:
             # TF32: enabled by default on Ampere+; explicitly set for clarity
             torch.backends.cuda.matmul.allow_tf32 = True
             torch.backends.cudnn.allow_tf32 = True
-            # cudaMallocAsync with expandable_segments: avoids OOM from fragmentation
-            if self.cuda_malloc_async:
-                os.environ.setdefault(
-                    "PYTORCH_CUDA_ALLOC_CONF",
-                    "backend:cudaMallocAsync,expandable_segments:True,garbage_collection_threshold:0.8"
-                )
+            # Note: Do NOT mutate PYTORCH_CUDA_ALLOC_CONF backend after `import torch`,
+            # as PyTorch >=2.9 raises an internal assert if allocator backend changes at runtime.
+            pass
 
         # Auto-compute dataloader workers: cap at 16, divide by GPUs to avoid CPU contention
         if self.dataloader_num_workers == 0:
@@ -113,14 +110,49 @@ class HardwareConfig:
         """
         return base_lr * self.world_size * self.gradient_accumulation_steps
 
+def resolve_existing_path(*candidates: str, default: str = "") -> str:
+    """Return the first existing filesystem path from candidates, or default."""
+    for path in candidates:
+        if path and os.path.exists(path):
+            return path
+    return default
+
+
 @dataclass
 class DataConfig:
-    """Paths and data pipeline settings."""
-    hdf5_dir: str = "/DATA/horizon_disentangled/hdf5"
-    master_vds_path: str = "/DATA/horizon_disentangled/hdf5/horizon_master.vds.h5"
-    stage2_latents_path: str = "/DATA/horizon_disentangled/hdf5/horizon_stage2_latents.h5"
-    artifacts_dir: str = "/DATA/horizon_disentangled/artifacts"
-    checkpoints_dir: str = "/DATA/horizon_disentangled/experiments/checkpoints"
+    """Paths and data pipeline settings (auto-resolves JUPITER/local paths)."""
+    hdf5_dir: str = ""
+    master_vds_path: str = ""
+    stage2_latents_path: str = ""
+    artifacts_dir: str = ""
+    checkpoints_dir: str = ""
+
+    def __post_init__(self):
+        if not self.hdf5_dir:
+            self.hdf5_dir = resolve_existing_path(
+                os.environ.get("HORIZON_HDF5_DIR", ""),
+                "data/hdf5",
+                "/e/project1/numedai-scale/mitura1/horizon_data/hdf5",
+                "/DATA/horizon_disentangled/hdf5",
+                default="data/hdf5",
+            )
+        if not self.master_vds_path:
+            self.master_vds_path = resolve_existing_path(
+                os.environ.get("HORIZON_VDS_PATH", ""),
+                os.path.join(self.hdf5_dir, "horizon_master.vds.h5"),
+                "/e/project1/numedai-scale/mitura1/horizon_data/hdf5/horizon_master.vds.h5",
+                "/DATA/horizon_disentangled/hdf5/horizon_master.vds.h5",
+                default=os.path.join(self.hdf5_dir, "horizon_master.vds.h5"),
+            )
+        if not self.stage2_latents_path:
+            self.stage2_latents_path = os.path.join(
+                os.environ.get("HORIZON_OUTPUT_DIR", "outputs"),
+                "horizon_stage2_latents.h5",
+            )
+        if not self.artifacts_dir:
+            self.artifacts_dir = os.environ.get("HORIZON_ARTIFACTS_DIR", "outputs/artifacts")
+        if not self.checkpoints_dir:
+            self.checkpoints_dir = os.environ.get("HORIZON_CHECKPOINTS_DIR", "outputs/checkpoints")
     
     # 3D spatial dimensions
     brain_spatial_shape: Tuple[int, int, int] = (192, 224, 160)

@@ -48,21 +48,20 @@ class FactorVAEDiscriminator(nn.Module):
             zero = torch.tensor(0.0, device=z_bio.device, requires_grad=True)
             return zero, zero
 
-        # Joint pair
-        d_joint = self.forward(z_bio, z_style) # (B, 2)
-        
-        # Factorized pair: permute z_style across batch
+        # Joint and factorized pairs
         perm_idx = torch.randperm(B, device=z_bio.device)
         z_style_perm = z_style[perm_idx]
-        d_perm = self.forward(z_bio, z_style_perm) # (B, 2)
 
-        # Discriminator objective: classify joint as 0, permuted as 1
+        # Discriminator objective on detached latents (minimax stability, no gradient leak to encoder)
+        d_joint_det = self.forward(z_bio.detach(), z_style.detach())
+        d_perm_det = self.forward(z_bio.detach(), z_style_perm.detach())
         labels_joint = torch.zeros(B, dtype=torch.long, device=z_bio.device)
         labels_perm = torch.ones(B, dtype=torch.long, device=z_bio.device)
-        d_loss = 0.5 * (F.cross_entropy(d_joint, labels_joint) + F.cross_entropy(d_perm, labels_perm))
+        d_loss = 0.5 * (F.cross_entropy(d_joint_det, labels_joint) + F.cross_entropy(d_perm_det, labels_perm))
 
-        # VAE Total Correlation penalty: log(D_0 / D_1) = logit_0 - logit_1
-        tc_loss = torch.mean(d_joint[:, 0] - d_joint[:, 1])
+        # VAE Total Correlation penalty bounded non-negative to prevent adversarial collapse
+        d_joint = self.forward(z_bio, z_style)
+        tc_loss = torch.clamp(torch.mean(d_joint[:, 0] - d_joint[:, 1]), min=0.0)
         return tc_loss, d_loss
 
 class VariationalCLUB(nn.Module):
@@ -108,7 +107,9 @@ class VariationalCLUB(nn.Module):
         logvar_exp = logvar.unsqueeze(1)
         negative = -0.5 * (((y_exp - mu_exp) ** 2) * torch.exp(-logvar_exp) + logvar_exp).sum(dim=-1).mean()
 
-        return positive - negative
+        # Mutual information I(X; Y) is non-negative; clamp sample vCLUB estimator below at 0
+        # to prevent unbounded negative generator divergence during adversarial training.
+        return torch.clamp(positive - negative, min=0.0)
 
     def compute_nll(self, x: torch.Tensor, y: torch.Tensor) -> torch.Tensor:
         """Negative log-likelihood to train the variational distribution q(y | x)."""
@@ -182,3 +183,13 @@ class AsymmetricCausalDisentanglement(nn.Module):
             "loss_disentangle": total_disentangle.item()
         }
         return total_disentangle, d_loss + club_train_loss, metrics
+
+    def forward(
+        self,
+        z_d_glob: torch.Tensor,
+        z_p: torch.Tensor,
+        z_s: torch.Tensor,
+        z_a: torch.Tensor,
+    ) -> Tuple[torch.Tensor, torch.Tensor, Dict[str, float]]:
+        """Forward delegate for DDP compatibility."""
+        return self.compute_disentangle_loss(z_d_glob, z_p, z_s, z_a)

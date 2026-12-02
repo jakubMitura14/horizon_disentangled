@@ -73,7 +73,20 @@ class _AttnBlock3D(nn.Module):
         q = self.q(h_).reshape(b, c, n).transpose(1, 2)  # (b, n, c)
         k = self.k(h_).reshape(b, c, n).transpose(1, 2)
         v = self.v(h_).reshape(b, c, n).transpose(1, 2)
-        out = F.scaled_dot_product_attention(q, k, v)
+        if n <= 4096:
+            out = F.scaled_dot_product_attention(q, k, v)
+        else:
+            # Exact query-chunked attention avoids O(n^2)=43 GiB math SDPA fallback for head_dim=512
+            scale = c ** -0.5
+            chunk_size = 1024
+            k_t = k.transpose(1, 2)
+            out_chunks = []
+            for start in range(0, n, chunk_size):
+                q_chunk = q[:, start:start + chunk_size, :] * scale
+                scores = torch.bmm(q_chunk, k_t)
+                probs = F.softmax(scores.float(), dim=-1).to(v.dtype)
+                out_chunks.append(torch.bmm(probs, v))
+            out = torch.cat(out_chunks, dim=1)
         out = out.transpose(1, 2).reshape(b, c, d, h, w)
         return x + self.proj_out(out)
 
@@ -298,12 +311,14 @@ class MedVAEBackbone(nn.Module):
             param.requires_grad = True
 
     def encode_stage_2_inputs(self, x: torch.Tensor) -> torch.Tensor:
+        if x.dim() == 5 and x.is_cuda:
+            x = x.to(memory_format=torch.channels_last_3d)
         if self.freeze_backbone:
             with torch.no_grad():
                 z = self.vae.encode(x).sample()
         else:
             z = self.vae.encode(x).sample()
-        return self.latent_proj(z)
+        return self.latent_proj(z).contiguous()
 
     def decode_stage_2_outputs(self, z: torch.Tensor) -> torch.Tensor:
         z_native = self.decode_proj(z)

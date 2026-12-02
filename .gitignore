@@ -8,6 +8,7 @@ hdf5/
 *.hdf5
 
 # Model checkpoints & weights
+models
 models/
 experiments/checkpoints/
 *.pt
@@ -102,4 +103,11 @@ external_sources/
 verification_data/
 manifests/
 artifacts/
+outputs/
+repr/models
+repr/data/hdf5
+repr/logs
+repr/outputs
+repr/activate_env.sh
+repr/scripts/xnat_credentials.txt
 .xnat_splits/experiments/stability_phase_*_snapshot_*.json

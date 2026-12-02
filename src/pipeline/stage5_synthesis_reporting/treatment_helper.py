@@ -83,6 +83,7 @@ class AgenticTreatmentHelper:
                 ]
             }
 
+    @torch.no_grad()
     def rank_interventions(
         self,
         u_d_0: torch.Tensor,
@@ -90,49 +91,53 @@ class AgenticTreatmentHelper:
         z_a_0: torch.Tensor,
         z_s_ref: torch.Tensor,
         sigma2: torch.Tensor,
-        horizon_days: float = 180.0
+        horizon_days: float = 180.0,
+        phi_mask: Optional[torch.Tensor] = None,
     ) -> List[Dict[str, Any]]:
-        """
-        Simulates M posterior draws per candidate regimen and computes
-        uncertainty-penalized rankings.
-        """
+        """Simulates M posterior draws per candidate regimen in one batched pass and ranks them."""
         regimens = self.get_candidate_regimens()
         rankings = []
 
+        M = max(1, int(self.num_draws))
         std_d = torch.sqrt(torch.clamp(sigma2[:, :64], min=1e-6))
         std_p = torch.sqrt(torch.clamp(sigma2[:, 64:96], min=1e-6))
 
+        u_batch_base = u_d_0.expand(M, -1, -1, -1, -1).contiguous()
+        v_batch_base = v_sys_0.expand(M, -1).clone()
+        za_batch = z_a_0.expand(M, -1, -1, -1, -1)
+        zs_batch = z_s_ref.expand(M, -1)
+        phi_batch = phi_mask.expand(M, -1, -1, -1, -1) if phi_mask is not None else None
+
         for reg_name, schedule in regimens.items():
+            eps_d = torch.randn_like(u_batch_base) * 0.05
+            u_d_pert = torch.clamp(u_batch_base + eps_d, min=0.0)
+            v_sys_pert = v_batch_base.clone()
+            v_sys_pert[:, :64] += torch.randn(M, 64, device=u_d_0.device, dtype=u_d_0.dtype) * std_d
+            v_sys_pert[:, 64:96] += torch.randn(M, 32, device=u_d_0.device, dtype=u_d_0.dtype) * std_p
+
+            sim = self.simulator.simulate_regimen(
+                u_d_0=u_d_pert,
+                v_sys_0=v_sys_pert,
+                z_a_0=za_batch,
+                z_s_ref=zs_batch,
+                candidate_schedule=schedule,
+                horizon_days=horizon_days,
+                eval_interval_days=30.0,
+                phi_mask=phi_batch,
+                decode_3d=False,
+            )
+
+            # Shape (T, M)
+            vols_tm = sim["tumor_volumes_per_sample"].numpy()
+            ts = sim["timestamps"]
+            draw_final_vols = vols_tm[-1].tolist()
             draw_ttp = []
-            draw_final_vols = []
-
-            for m in range(self.num_draws):
-                # Perturb initial state by posterior variance
-                eps_d = torch.randn_like(u_d_0) * 0.05
-                u_d_pert = torch.clamp(u_d_0 + eps_d, min=0.0)
-                v_sys_pert = v_sys_0.clone()
-                v_sys_pert[:, :64] += torch.randn_like(std_d) * std_d
-                v_sys_pert[:, 64:96] += torch.randn_like(std_p) * std_p
-
-                sim = self.simulator.simulate_regimen(
-                    u_d_0=u_d_pert,
-                    v_sys_0=v_sys_pert,
-                    z_a_0=z_a_0,
-                    z_s_ref=z_s_ref,
-                    candidate_schedule=schedule,
-                    horizon_days=horizon_days,
-                    eval_interval_days=30.0
-                )
-
-                vols = sim["tumor_volumes"]
-                draw_final_vols.append(vols[-1])
-                
-                # Estimate TTP (days until volume exceeds baseline * 1.25, or horizon)
-                baseline_vol = vols[0]
-                ttp = horizon_days
-                for idx, v in enumerate(vols):
-                    if idx > 0 and v > baseline_vol * 1.25:
-                        ttp = sim["timestamps"][idx]
+            for m in range(M):
+                baseline_vol = max(float(vols_tm[0, m]), 1e-6)
+                ttp = float(horizon_days)
+                for idx in range(1, len(ts)):
+                    if float(vols_tm[idx, m]) > baseline_vol * 1.25:
+                        ttp = float(ts[idx])
                         break
                 draw_ttp.append(ttp)
 
@@ -140,8 +145,6 @@ class AgenticTreatmentHelper:
             std_ttp = float(np.std(draw_ttp))
             mean_final_vol = float(np.mean(draw_final_vols))
             std_final_vol = float(np.std(draw_final_vols))
-
-            # Utility score
             utility_score = mean_ttp - self.lambda_unc * std_ttp
 
             rankings.append({
@@ -152,9 +155,21 @@ class AgenticTreatmentHelper:
                 "ci95_ttp": (max(0.0, mean_ttp - 1.96 * std_ttp), mean_ttp + 1.96 * std_ttp),
                 "mean_final_volume": mean_final_vol,
                 "std_final_volume": std_final_vol,
-                "num_draws": self.num_draws
+                "num_draws": M,
+                "mc_baseline_vols": [float(x) for x in vols_tm[0].tolist()],
+                "mc_final_vols": [float(x) for x in draw_final_vols],
+                "decoded_volumes": sim.get("decoded_volumes", {}),
             })
 
-        # Sort descending by utility score
         rankings.sort(key=lambda x: x["utility_score"], reverse=True)
+        # Decode mean counterfactual 3D volumes only for the top recommended regimen
+        if rankings and self.simulator.vae is not None:
+            top_sched = regimens[rankings[0]["regimen"]]
+            top_sim = self.simulator.simulate_regimen(
+                u_d_0=u_d_0, v_sys_0=v_sys_0, z_a_0=z_a_0, z_s_ref=z_s_ref,
+                candidate_schedule=top_sched, horizon_days=horizon_days,
+                eval_interval_days=max(horizon_days, 30.0), phi_mask=phi_mask,
+                decode_3d=True,
+            )
+            rankings[0]["decoded_volumes"] = top_sim.get("decoded_volumes", {})
         return rankings

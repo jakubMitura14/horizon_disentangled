@@ -108,3 +108,8 @@ All three scripts target JUPITER (`--account=numedai-scale`, `--partition=booste
 - **Purpose**: Sweeps higher-occupancy configurations for Phase B (using DW-sep `final_conv` + decoder checkpointing) and Phase C (4mm `batch=64` + 2mm ultra-fine grid).
 - **Phase B Sweep**: Tries `l2=512` at `batch=6`, then `batch=4`; falls back to `l2=256` at `batch=8`, then `batch=6` if needed.
 - **Phase C Runs**: Runs 4mm `(48, 56, 40)` at `batch=64/gpu` (95.1% VRAM), then 2mm `(96, 112, 80)` at `batch=6/gpu` (falling back to `batch=4`).
+
+### `run_end_to_end_jupiter.sbatch`
+- **Purpose**: Production end-to-end training and held-out (`split == 2`) clinical digital-twin validation across all 5 stages with zero synthetic placeholders.
+- **Stages Run**: `train_stage1_real.py` (Stage 1) -> `phase_a_encode` (Phase A + ground-truth `image_half`, `seg_half`, `seg_coarse`, `phi_tissue`) -> `phase_b_latents` (Phase B Causal VAE + Stage 3 OOD Filter) -> `phase_c_dynamics` (Phase C Biophysical PDE-NJDE) -> `evaluate_end_to_end.py` (Stage 5 counterfactual ranking, Darcy-warped 3D decoding, RANO/BI-RADS reports, EU AI Act logs).
+- **Domain Configuration**: Set `HORIZON_DOMAIN=gbm` (LUMIERE) or `HORIZON_DOMAIN=breast` (I-SPY2).

@@ -53,38 +53,19 @@ class ContinuousDiscreteJumpSolver(nn.Module):
         self.systemic_ode = SystemicNeuralJumpODE()
 
     def wrap_for_cluster(self) -> 'ContinuousDiscreteJumpSolver':
-        """Gap 6: Wrap spatial PDE and systemic ODE sub-modules in DDP.
-        
-        Optimisations:
-          - bucket_cap_mb=50: larger all-reduce buckets for NVLink 4 bandwidth
-          - gradient_as_bucket_view=True: saves one copy per bucket
-          - static_graph=True: enables comm/compute overlap via NCCL stream pipelining
+        """Broadcast parameters across ranks; Phase C synchronizes variable-length RK4 grads via all_reduce.
+
+        Wrapping RK4 sub-modules in DDP fails when patients on different ranks take different
+        numbers of CFL substeps or conditionally trigger RT/surgery/chemo jump MLPs (leaving some
+        jump parameters unused inside step_rk4 forward calls). Parameter broadcast + explicit
+        post-backward gradient averaging in phase_c_dynamics preserves exact DDP semantics.
         """
         if not dist.is_initialized():
             return self
-        local_rank = dist.get_rank() % torch.cuda.device_count()
-        self.spatial_pde = DDP(
-            self.spatial_pde,
-            device_ids=[local_rank],
-            output_device=local_rank,
-            find_unused_parameters=False,
-            broadcast_buffers=False,  # RK4 calls forward() 4x/step; constant wavenumber buffers must not be overwritten in-place
-            # H200: 50MB bucket size matches NVLink 4.0 bandwidth for optimal AllReduce overlap
-            bucket_cap_mb=50,
-            gradient_as_bucket_view=True,
-            # H200: static_graph enables NCCL stream pipelining for comm/compute overlap
-            static_graph=True,
-        )
-        self.systemic_ode = DDP(
-            self.systemic_ode,
-            device_ids=[local_rank],
-            output_device=local_rank,
-            find_unused_parameters=False,
-            broadcast_buffers=False,
-            bucket_cap_mb=50,
-            gradient_as_bucket_view=True,
-            static_graph=True,
-        )
+        for p in self.parameters():
+            dist.broadcast(p.data, src=0)
+        for b in self.buffers():
+            dist.broadcast(b.data, src=0)
         return self
 
     def parallel_trajectories(
@@ -94,28 +75,19 @@ class ContinuousDiscreteJumpSolver(nn.Module):
         event_schedules: list,  # list of B event schedules
         eval_timestamps: list,
         n_monte_carlo: int = 16,
+        phi_mask: Optional[torch.Tensor] = None,
     ) -> list:
-        """
-        Gap 6: Run B patient trajectories in parallel by vectorising over batch.
-        On H200: B=64 patients × 4 GPUs = 256 simultaneous trajectories per step.
-        Monte Carlo noise for uncertainty quantification.
-
-        Optimised: all n_monte_carlo draws for each patient are batched into a
-        SINGLE forward_trajectory call instead of n_monte_carlo serial calls.
-        This achieves full GPU utilisation at all times.
-        """
+        """Run B patient trajectories in parallel with batched MC posterior draws."""
         results = []
         for i in range(u_d_0.size(0)):
-            # Expand and corrupt — process ALL Monte Carlo draws in ONE batched call
             u_i = u_d_0[i:i+1].expand(n_monte_carlo, -1, -1, -1, -1).clone()
             u_i = u_i + torch.randn_like(u_i) * 0.05
 
             v_i = v_sys_0[i:i+1].expand(n_monte_carlo, -1).clone()
-            phi_dummy = torch.zeros_like(u_i[:, 0:1])
+            phi_i = phi_mask[i:i+1].expand(n_monte_carlo, -1, -1, -1, -1) if phi_mask is not None else torch.ones_like(u_i[:, 0:1])
 
-            # Single batched trajectory — O(1) forward calls per patient
             traj = self.forward_trajectory(
-                u_i, v_i, phi_dummy,
+                u_i, v_i, phi_i,
                 event_schedules[i] if i < len(event_schedules) else [],
                 eval_timestamps
             )
@@ -147,8 +119,8 @@ class ContinuousDiscreteJumpSolver(nn.Module):
         k3_u, k3_v = eval_derivs(u_d + 0.5 * dt * k2_u, v_sys + 0.5 * dt * k2_v)
         k4_u, k4_v = eval_derivs(u_d + dt * k3_u, v_sys + dt * k3_v)
 
-        u_next = u_d + (dt / 6.0) * (k1_u + 2.0 * k2_u + 2.0 * k3_u + k4_u)
-        v_next = v_sys + (dt / 6.0) * (k1_v + 2.0 * k2_v + 2.0 * k3_v + k4_v)
+        u_next = torch.clamp(u_d + (dt / 6.0) * (k1_u + 2.0 * k2_u + 2.0 * k3_u + k4_u), -10.0, 10.0)
+        v_next = torch.clamp(v_sys + (dt / 6.0) * (k1_v + 2.0 * k2_v + 2.0 * k3_v + k4_v), -10.0, 10.0)
         return u_next, v_next
 
     @torch.compiler.disable  # dynamic while-loop confuses inductor; disable tracing

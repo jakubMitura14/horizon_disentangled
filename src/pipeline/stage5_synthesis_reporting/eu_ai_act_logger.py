@@ -37,13 +37,21 @@ class EUAIActAuditLogger:
 
     def __init__(
         self,
-        log_dir: str = "/DATA/horizon_disentangled/artifacts/audit_logs",
-        db_name: str = "eu_ai_act_audit.db"
+        log_dir: Optional[str] = None,
+        db_name: str = "eu_ai_act_audit.db",
+        audit_dir: Optional[str] = None,
     ):
-        self.log_dir = log_dir
-        os.makedirs(log_dir, exist_ok=True)
-        self.jsonl_path = os.path.join(log_dir, "audit_trail.jsonl")
-        self.db_path = os.path.join(log_dir, db_name)
+        resolved_dir = audit_dir or log_dir
+        if resolved_dir is None:
+            resolved_dir = (
+                "/DATA/horizon_disentangled/artifacts/audit_logs"
+                if os.path.exists("/DATA/horizon_disentangled")
+                else os.environ.get("HORIZON_AUDIT_DIR", "outputs/eu_ai_act_audit")
+            )
+        self.log_dir = resolved_dir
+        os.makedirs(resolved_dir, exist_ok=True)
+        self.jsonl_path = os.path.join(resolved_dir, "audit_trail.jsonl")
+        self.db_path = os.path.join(resolved_dir, db_name)
         self._init_db()
 
     def _init_db(self):

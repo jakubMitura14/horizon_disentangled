@@ -1,0 +1,83 @@
+{
+  "schema_version": "ISPY2_BIRADS_JSON_v1",
+  "patient_id": "ISP2_120001",
+  "timepoint": "v_3",
+  "generation_method": "rule_based",
+  "mri_volumetric_kinetics": {
+    "functional_tumor_volume_cm3": 34930.03,
+    "baseline_ftv_cm3": 34959.45,
+    "ftv_reduction_percentage": 0.08,
+    "longest_diameter_mm": 405.6,
+    "signal_enhancement_ratio_mean": 1.69
+  },
+  "prognosis_pcr": {
+    "predicted_pcr_probability": 0.338,
+    "response_tier": "Non_Responder",
+    "rule_based_tier": "Non_Responder",
+    "reasoning": "Rule-based FTV assessment",
+    "pcr_assessment": "unlikely",
+    "washout_pattern": "washout",
+    "key_findings": [],
+    "clinical_recommendation": "",
+    "posterior_uncertainty_sd": 0.024
+  },
+  "hallucination_audit": {
+    "num_posterior_draws": 8,
+    "posterior_sd": 0.024,
+    "concordance_warning": false,
+    "vlm_rule_agreement": true,
+    "audit_status": "Audited & Verified"
+  },
+  "counterfactual_regimen_ranking": [
+    {
+      "regimen": "Paclitaxel_Ganetespib_AC",
+      "utility_score": 180.0,
+      "mean_ttp_days": 180.0,
+      "std_ttp_days": 0.0,
+      "ci95_ttp": [
+        180.0,
+        180.0
+      ],
+      "mean_final_volume": 7701.661560058594,
+      "std_final_volume": 2.5907029320518435,
+      "num_draws": 16
+    },
+    {
+      "regimen": "Paclitaxel_MK2206_AC",
+      "utility_score": 180.0,
+      "mean_ttp_days": 180.0,
+      "std_ttp_days": 0.0,
+      "ci95_ttp": [
+        180.0,
+        180.0
+      ],
+      "mean_final_volume": 7867.358612060547,
+      "std_final_volume": 3.4384911147375488,
+      "num_draws": 16
+    },
+    {
+      "regimen": "Paclitaxel_Control_AC",
+      "utility_score": 180.0,
+      "mean_ttp_days": 180.0,
+      "std_ttp_days": 0.0,
+      "ci95_ttp": [
+        180.0,
+        180.0
+      ],
+      "mean_final_volume": 7828.669891357422,
+      "std_final_volume": 3.4630443948458494,
+      "num_draws": 16
+    }
+  ],
+  "ground_truth_outcomes": {
+    "split": 2,
+    "os_weeks": -1.0,
+    "event": 255,
+    "pcr": 0,
+    "ood_flag_v0": 0,
+    "ood_score_v0": 1.6951782703399658,
+    "mean_traj_u_mse": 1.0229912598927815,
+    "mean_persist_u_mse": 0.3755526343981425,
+    "darcy_warped_3d_decoded": true
+  }
+}

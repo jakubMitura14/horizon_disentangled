@@ -77,13 +77,13 @@ class SystemicNeuralJumpODE(nn.Module):
         u_d_pooled: torch.Tensor,         # (B, 8)
         dt_last: torch.Tensor             # (B, 1)
     ) -> torch.Tensor:
-        """Evaluates dv_sys / dt using ResNet drift network."""
-        x = torch.cat([v_sys, u_d_pooled, dt_last], dim=-1)
+        """Evaluates bounded dv_sys / dt using ResNet drift network."""
+        x = torch.cat([v_sys, u_d_pooled, dt_last / 100.0], dim=-1)
         h = self.drift_in(x)
         h = self.drift_res1(h)
         h = self.drift_res2(h)
         h = self.drift_res3(h)
-        return self.drift_out(h)
+        return 0.05 * torch.tanh(self.drift_out(h))
 
     def forward(
         self,

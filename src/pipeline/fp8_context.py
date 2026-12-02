@@ -77,11 +77,8 @@ def setup_cluster_env():
     torch.backends.cudnn.allow_tf32 = True
     # BF16 reduced precision reduction (H200 has native BF16 accumulators)
     torch.backends.cuda.matmul.allow_bf16_reduced_precision_reduction = True
-    # Expandable memory segments to avoid fragmentation
-    os.environ.setdefault(
-        "PYTORCH_CUDA_ALLOC_CONF",
-        "backend:cudaMallocAsync,expandable_segments:True"
-    )
+    # Note: Do NOT mutate PYTORCH_CUDA_ALLOC_CONF backend after `import torch`
+    os.environ.setdefault("PYTORCH_ALLOC_CONF", "expandable_segments:True")
     # Serialize NCCL and compute streams for optimal overlap
     os.environ.setdefault("CUDA_DEVICE_MAX_CONNECTIONS", "1")
     # Avoid stream ordering overhead in NCCL

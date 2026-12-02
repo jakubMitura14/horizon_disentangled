@@ -72,6 +72,9 @@ class GlioblastomaBiophysicalPDE(nn.Module):
         self.k_clear = k_clear
         self.use_spectral = use_spectral
 
+        # Learnable bounded biophysical rates (initialized conservatively near biological priors)
+        self.raw_rates = nn.Parameter(torch.tensor([-3.5, -4.5, -4.0, -4.5, -4.5], dtype=torch.float32))
+
         # Spectral Laplacian (cuFFT) — optional replacement for FD stencils
         if use_spectral:
             from src.pipeline.stage4_dynamics.spectral_laplacian import SpectralLaplacian3D, SpectralGradient3D
@@ -91,6 +94,9 @@ class GlioblastomaBiophysicalPDE(nn.Module):
             nn.GELU(),
             nn.Conv3d(32, 8, kernel_size=3, padding=1),
         )
+        # Zero-init residual closure output so ODE starts from pure calibrated biophysical PDE
+        nn.init.zeros_(self.neural_closure[-1].weight)
+        nn.init.zeros_(self.neural_closure[-1].bias)
 
         # Radiosensitivity LQ parameter MLP: maps v_sys -> [alpha, beta, gamma_TMZ]
         self.lq_param_net = nn.Sequential(
@@ -174,42 +180,43 @@ class GlioblastomaBiophysicalPDE(nn.Module):
             _, _, gx_fx = FiniteDifference3D.gradient(flux_x, self.dx)
         div_advect_v = gz_fz + gy_fy + gx_fx
 
+        # Learnable non-negative physical rates scaled conservatively to remain RK4-stable
+        r_diff, r_prolif, r_clear, r_edema, r_press = (torch.sigmoid(self.raw_rates) * 0.05).unbind()
+
         # 2. Anisotropic Infiltration Diffusion: D_w * div(phi_tau * grad(u_v))
         if self.use_spectral:
             lap_v = self.spectral_lap(u_v)
         else:
             lap_v = FiniteDifference3D.laplacian(u_v, self.dx)
-        diff_v = self.diff_w * phi_tau * lap_v
+        diff_v = r_diff * phi_tau * lap_v
 
         # 3. Logistic Proliferation: rho * u_v * (1 - u_v - u_d)
-        prolif_v = 0.03 * phi_mask * u_v * (1.0 - u_v - u_d_dam)
+        prolif_v = r_prolif * phi_mask * u_v * (1.0 - u_v - u_d_dam)
 
         # 4. Viable Tumor derivative du_v / dt
         du_v = diff_v - div_advect_v + prolif_v
 
         # 5. Necrotic damage & clearance du_d / dt
-        # Hypoxia shedding + clear rate
-        du_d = 0.01 * phi_mask * u_v * (u_v + u_d_dam) - self.k_clear * phi_mask * u_d_dam
+        du_d = 0.5 * r_prolif * phi_mask * u_v * (u_v + u_d_dam) - r_clear * phi_mask * u_d_dam
 
         # 6. Edema du_e / dt
         if self.use_spectral:
             lap_e = self.spectral_lap(u_e)
         else:
             lap_e = FiniteDifference3D.laplacian(u_e, self.dx)
-        du_e = 0.02 * phi_tau * lap_e + 0.02 * phi_mask * (u_v + 0.5 * u_d_dam) - 0.03 * phi_mask * u_e
+        du_e = r_edema * phi_tau * lap_e + 0.5 * r_edema * phi_mask * (u_v + 0.5 * u_d_dam - u_e)
 
-        # 7. Pressure update dp / dt
-        dp = p - u_d[:, 3:4]
+        # 7. Viscoelastic pressure relaxation dp / dt
+        dp = r_press * (p - u_d[:, 3:4])
 
-        # 8. Neural Closure for residual channels 4-7 + physical corrections
-        # Broadcast systemic state snippet (16-D) across spatial grid
-        sys_snippet = v_sys[:, :16].unsqueeze(-1).unsqueeze(-1).unsqueeze(-1).expand(-1, -1, D, H, W)
+        # 8. Bounded neural closure for residual channels 4-7 + physical corrections
+        sys_snippet = torch.tanh(v_sys[:, :16]).unsqueeze(-1).unsqueeze(-1).unsqueeze(-1).expand(-1, -1, D, H, W)
         neural_in = torch.cat([u_d, sys_snippet], dim=1)
-        f_psi = self.neural_closure(neural_in)
+        f_psi = torch.tanh(self.neural_closure(neural_in))
 
         # Assemble full 8-channel derivative
         phys_deriv = torch.cat([du_v, du_d, du_e, dp, torch.zeros_like(u_d[:, 4:])], dim=1)
-        return phys_deriv + 0.1 * f_psi
+        return phys_deriv + 0.01 * f_psi
 
     def forward(
         self,

@@ -177,21 +177,37 @@ class Stage1Trainer:
             else contextlib.nullcontext()
         )
 
-        clinical = batch['clinical'].to(self.device)
+        clinical = batch['clinical'].to(self.device).float()
         has_img = batch.get('has_baseline_img', torch.zeros(clinical.size(0), dtype=torch.bool)).to(self.device)
         img = batch.get('baseline_img')
         if img is not None:
-            # H2D copy + channels_last_3d in one pass — avoids a redundant reformat kernel
-            img = img.to(device=self.device, memory_format=torch.channels_last_3d)
+            # Ensure float32 and H2D copy + channels_last_3d in one pass
+            img = img.to(device=self.device, dtype=torch.float32, memory_format=torch.channels_last_3d)
 
-        # Synthetic/ground truth targets
+        # Ground-truth targets from real cohort metadata (never random placeholders)
         B = clinical.size(0)
-        # Ordinal targets (default to 0..4 or clinical)
-        targets_ord = torch.clamp((clinical[:, 1].long() % 5), 0, 4).to(self.device)
-        # Survival intervals (0..19) & events (0 or 1)
-        os_weeks = batch.get('os_weeks', torch.ones(B) * 50.0).to(self.device)
+        if 'targets_ord' in batch:
+            targets_ord = torch.clamp(batch['targets_ord'].long(), 0, 4).to(self.device)
+        elif 'rano_ordinal' in batch:
+            # Map raw RANO {-2, -1, 0, 1, 2, 3} -> 0..4 severity index where valid (>=0 -> RANO + 1)
+            rano_raw = batch['rano_ordinal'].long().to(self.device)
+            targets_ord = torch.where(rano_raw >= 0, torch.clamp(rano_raw + 1, 0, 4), torch.clamp(torch.abs(clinical[:, 1]).long(), 0, 4))
+        else:
+            # Fallback to discretized clinical burden / survival quantile when ordinal grade is absent
+            pcr_raw = batch.get('pcr', -torch.ones(B)).to(self.device)
+            targets_ord = torch.where(
+                pcr_raw >= 0,
+                torch.where(pcr_raw > 0, torch.zeros_like(pcr_raw, dtype=torch.long), torch.full_like(pcr_raw, 3, dtype=torch.long)),
+                torch.clamp((clinical[:, 0].abs() * 2.0).long(), 0, 4),
+            )
+
+        os_weeks_raw = batch.get('os_weeks', torch.full((B,), -1.0)).to(self.device).float()
+        events_raw = batch.get('event', torch.zeros(B)).to(self.device)
+        valid_surv = torch.isfinite(os_weeks_raw) & (os_weeks_raw > 0.0)
+        os_weeks = torch.where(valid_surv, os_weeks_raw, torch.zeros_like(os_weeks_raw))
+        events = torch.where(valid_surv & (events_raw == 1), 1, 0)
+        # 20 intervals of ~10 weeks each (0..200 weeks)
         interval_idx = torch.clamp((os_weeks / 10.0).long(), 0, self.config.stage1.num_survival_intervals - 1)
-        events = torch.where(batch.get('event', torch.zeros(B)).to(self.device) == 1, 1, 0)
 
         with _sync_ctx:
             with torch.amp.autocast('cuda', dtype=torch.bfloat16, enabled=self.use_amp):
@@ -202,9 +218,17 @@ class Stage1Trainer:
                     out['cat_logits'], out['cum_probs'], out['embedding'], targets_ord
                 )
 
-                # 2. Survival Losses
-                loss_surv_lh = self.survival_loss_fn(out['hazard_logits'], interval_idx, events)
-                loss_survrnc = self.survrnc_loss_fn(out['embedding'], os_weeks, events)
+                # 2. Survival Losses (computed only on samples with valid OS duration)
+                if valid_surv.any():
+                    loss_surv_lh = self.survival_loss_fn(
+                        out['hazard_logits'][valid_surv], interval_idx[valid_surv], events[valid_surv]
+                    )
+                    loss_survrnc = self.survrnc_loss_fn(
+                        out['embedding'][valid_surv], os_weeks[valid_surv], events[valid_surv]
+                    )
+                else:
+                    loss_surv_lh = torch.tensor(0.0, device=self.device)
+                    loss_survrnc = torch.tensor(0.0, device=self.device)
 
                 # 3. Binary Outcome Loss (if available)
                 pcr = batch.get('pcr', -torch.ones(B)).to(self.device)
@@ -302,7 +326,7 @@ class Stage1Trainer:
         # Use auto-computed workers from HardwareConfig (accounts for world_size)
         n_workers = getattr(self.config.hardware, 'dataloader_num_workers', None) or \
                     min(16, (os.cpu_count() or 4) // max(self.world_size, 1))
-        pfactor = getattr(config.hardware, 'prefetch_factor', 4)
+        pfactor = getattr(self.config.hardware, 'prefetch_factor', 4)
         return DataLoader(
             dataset,
             batch_size=batch_size,

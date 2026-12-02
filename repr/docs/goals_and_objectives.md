@@ -54,3 +54,17 @@ This document explains in detail **what we want to achieve** scientifically, alg
   - `medvae_8_1_3d`: `248/248` offline LDM tensors, `grad_norm=0.1943`, loss `0.0564→0.0557`
   - `stage2_causal_vae`: `325/330` tensors, `grad_norm=0.1396`, loss `0.0123→0.0087`
   - `stage4_gbm_dynamics`: `60/64` tensors (spectral buffers excluded), `grad_norm=624.0`, loss `-64.0→-91.5`
+
+### Goal 5: Zero-Mock End-to-End Oncology Training & Held-Out Digital-Twin Validation
+- **What we replaced**: Eliminated every synthetic placeholder batch, `torch.randint` label, `phi=0`, `disp=0` warper, unbounded negative `vCLUB` divergence, `MedVAE` 43 GiB bottleneck OOM, `static_clinical` target-column leakage (`lumiere` indices 3–4, `ispy2` index 1), and multi-GPU RK4 DDP reducer mismatch.
+- **Measured End-to-End Held-Out (`split=2`) Results**:
+  - **GBM (LUMIERE, `N=64 train / 14 val / 13 test`, 638 visits)**:
+    - Stage 1 (leak-free `BrainSegFounder`): `c_index=0.605`, `dior_acc=0.923`, `dior_mae=0.077` (`Job 3149188`)
+    - Stage 2 Causal VAE + Stage 3 OOD (`horizon_e2e_gbm_clean`): held-out `val_recon_l1=0.0368`, `val_tumor_dice=0.2738`; Stage 3 OOD calibrated (`threshold_95=2.7419` on 4-GPU run)
+    - Stage 4 GBM PDE-NJDE: held-out `split=2` trajectory MSE **`0.24463`** beats persistence baseline **`0.26920`** (`horizon_e2e_gbm_clean`)
+    - Stage 5 Digital Twin: `13/13` individualized MC regimen rankings (`utility 77.4–125.3`), Darcy-warped 3D decoded volumes (`darcy_warped_3d_decoded=true`), `mean_concordance=0.846`, and EU AI Act Art. 10–15 `Compliant` / `Active`
+  - **Breast (I-SPY2, `N=270 train / 116 val+test trajectories`, 1,421 visits)**:
+    - Stage 1 (leak-free `SuPreM`): held-out `test pcr_auroc=0.540` (val peak `0.597`), `pcr_acc=0.672`, `pcr_brier=0.220` (`Job 3149189`)
+    - Stage 2 Causal VAE + Stage 3 OOD (`Job 3150464` + E2E): held-out `val_recon_l1=0.0282`, **`val_tumor_dice=0.9633`**
+    - Stage 4 Breast Fast-Slow PDE-NJDE: held-out `split=2` trajectory MSE **`7.5731` beats persistence `14.3259` (`-47.1%`)** (`20` held-out patients)
+    - Stage 5 Digital Twin: `20/20` patients (`mean_concordance=0.976`), `darcy_warped_3d_decoded=true`, EU AI Act Art. 10–15 `Compliant` / `Active`

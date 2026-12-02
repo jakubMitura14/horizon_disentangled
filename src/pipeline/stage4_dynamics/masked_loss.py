@@ -45,15 +45,15 @@ class MaskedLeaveOneOutLoss(nn.Module):
         if ood_flags is not None:
             clean_weights = (1.0 - ood_flags.float()).unsqueeze(1)
 
-        # 1. Spatial Disease Loss
+        # 1. Spatial Disease Loss (normalize over all observed elements, not B^2)
         diff_u = (u_d_pred - u_d_gt) ** 2
-        masked_diff_u = clean_weights.unsqueeze(-1).unsqueeze(-1).unsqueeze(-1) * mask_u * diff_u
-        loss_u = masked_diff_u.sum() / (mask_u.sum() * clean_weights.sum() + self.eps)
+        eff_mask_u = (clean_weights.unsqueeze(-1).unsqueeze(-1).unsqueeze(-1) * mask_u).expand_as(diff_u)
+        loss_u = (eff_mask_u * diff_u).sum() / (eff_mask_u.sum() + self.eps)
 
         # 2. Systemic Vector Loss
         diff_v = (v_sys_pred - v_sys_gt) ** 2
-        masked_diff_v = clean_weights * mask_v * diff_v
-        loss_v = masked_diff_v.sum() / (mask_v.sum() * clean_weights.sum() + self.eps)
+        eff_mask_v = (clean_weights * mask_v).expand_as(diff_v)
+        loss_v = (eff_mask_v * diff_v).sum() / (eff_mask_v.sum() + self.eps)
 
         # 3. Biophysical Loss
         if phys_regularizer is not None:
