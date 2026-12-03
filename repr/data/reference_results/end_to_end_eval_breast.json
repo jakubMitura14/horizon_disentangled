@@ -1,0 +1,216 @@
+{
+  "domain": "breast",
+  "held_out_split": 2,
+  "num_patients_evaluated": 20,
+  "stage2_val_recon_l1": 0.028388835098594425,
+  "stage2_val_tumor_dice": 0.1495412200189253,
+  "stage4_test_traj_u_mse": 4.557046856663444,
+  "stage4_test_persist_u_mse": 5.841725148937919,
+  "eu_ai_act_conformity": {
+    "generated_at": "2026-12-03T08:45:48.780517+00:00",
+    "regulation": "EU AI Act (Regulation (EU) 2024/1689)",
+    "system": "Horizon Disentangled \u2014 Causal AI for Oncology",
+    "risk_classification": "High-Risk (Annex III, Section 5(b): AI for medical diagnosis)",
+    "articles": {
+      "art_9_risk_management": {
+        "total_events": 0,
+        "status": "Active"
+      },
+      "art_10_data_governance": {
+        "registered_datasets": 1,
+        "total_patients": 58,
+        "total_visits": 219,
+        "status": "Compliant"
+      },
+      "art_11_technical_documentation": {
+        "documented_models": 4,
+        "covered_stages": 4,
+        "status": "Compliant"
+      },
+      "art_12_record_keeping": {
+        "total_inference_events": 20,
+        "mean_ood_score": 0.9933,
+        "mean_epistemic_variance": 0.040207,
+        "status": "Active"
+      },
+      "art_13_transparency": {
+        "total_reports": 20,
+        "mean_concordance": 0.989,
+        "total_warnings": 0,
+        "status": "Active"
+      },
+      "art_14_human_oversight": {
+        "total_reviews": 20,
+        "total_divergences": 0,
+        "status": "Active"
+      },
+      "art_15_accuracy_robustness": {
+        "tracked_metrics": 4,
+        "mean_metric_value": 2.6442,
+        "status": "Active"
+      }
+    }
+  },
+  "patients": [
+    {
+      "uid": "ISP2_120001",
+      "recommended_regimen": "Paclitaxel_Ganetespib_AC",
+      "top_utility_score": 180.0,
+      "mean_traj_u_mse": 5.229302088419597,
+      "mean_persist_u_mse": 5.7443661292394,
+      "darcy_warped_3d_decoded": true
+    },
+    {
+      "uid": "ISP2_131595",
+      "recommended_regimen": "Paclitaxel_Ganetespib_AC",
+      "top_utility_score": 180.0,
+      "mean_traj_u_mse": 5.776404142379761,
+      "mean_persist_u_mse": 6.7630897760391235,
+      "darcy_warped_3d_decoded": true
+    },
+    {
+      "uid": "ISP2_134526",
+      "recommended_regimen": "Paclitaxel_Ganetespib_AC",
+      "top_utility_score": 180.0,
+      "mean_traj_u_mse": 4.728432257970174,
+      "mean_persist_u_mse": 6.098273754119873,
+      "darcy_warped_3d_decoded": true
+    },
+    {
+      "uid": "ISP2_151230",
+      "recommended_regimen": "Paclitaxel_Ganetespib_AC",
+      "top_utility_score": 180.0,
+      "mean_traj_u_mse": 2.3152374029159546,
+      "mean_persist_u_mse": 3.0009241104125977,
+      "darcy_warped_3d_decoded": true
+    },
+    {
+      "uid": "ISP2_160120",
+      "recommended_regimen": "Paclitaxel_Ganetespib_AC",
+      "top_utility_score": 180.0,
+      "mean_traj_u_mse": 4.20772510766983,
+      "mean_persist_u_mse": 5.161908348401387,
+      "darcy_warped_3d_decoded": true
+    },
+    {
+      "uid": "ISP2_177795",
+      "recommended_regimen": "Paclitaxel_Ganetespib_AC",
+      "top_utility_score": 180.0,
+      "mean_traj_u_mse": 3.9754387537638345,
+      "mean_persist_u_mse": 4.622435728708903,
+      "darcy_warped_3d_decoded": true
+    },
+    {
+      "uid": "ISP2_180027",
+      "recommended_regimen": "Paclitaxel_Ganetespib_AC",
+      "top_utility_score": 180.0,
+      "mean_traj_u_mse": 7.985313177108765,
+      "mean_persist_u_mse": 8.64219045639038,
+      "darcy_warped_3d_decoded": true
+    },
+    {
+      "uid": "ISP2_196024",
+      "recommended_regimen": "Paclitaxel_Ganetespib_AC",
+      "top_utility_score": 180.0,
+      "mean_traj_u_mse": 4.5574391682942705,
+      "mean_persist_u_mse": 5.220605373382568,
+      "darcy_warped_3d_decoded": true
+    },
+    {
+      "uid": "ISP2_204939",
+      "recommended_regimen": "Paclitaxel_Ganetespib_AC",
+      "top_utility_score": 180.0,
+      "mean_traj_u_mse": 3.145194927851359,
+      "mean_persist_u_mse": 3.69565749168396,
+      "darcy_warped_3d_decoded": true
+    },
+    {
+      "uid": "ISP2_229144",
+      "recommended_regimen": "Paclitaxel_Ganetespib_AC",
+      "top_utility_score": 180.0,
+      "mean_traj_u_mse": 5.848571300506592,
+      "mean_persist_u_mse": 9.037505149841309,
+      "darcy_warped_3d_decoded": true
+    },
+    {
+      "uid": "ISP2_238790",
+      "recommended_regimen": "Paclitaxel_Ganetespib_AC",
+      "top_utility_score": 180.0,
+      "mean_traj_u_mse": 5.339760621388753,
+      "mean_persist_u_mse": 10.150441805521647,
+      "darcy_warped_3d_decoded": true
+    },
+    {
+      "uid": "ISP2_241998",
+      "recommended_regimen": "Paclitaxel_Ganetespib_AC",
+      "top_utility_score": 180.0,
+      "mean_traj_u_mse": 3.9063055515289307,
+      "mean_persist_u_mse": 4.680685838063558,
+      "darcy_warped_3d_decoded": true
+    },
+    {
+      "uid": "ISP2_248255",
+      "recommended_regimen": "Paclitaxel_Ganetespib_AC",
+      "top_utility_score": 180.0,
+      "mean_traj_u_mse": 2.696614662806193,
+      "mean_persist_u_mse": 3.1752966245015464,
+      "darcy_warped_3d_decoded": true
+    },
+    {
+      "uid": "ISP2_255535",
+      "recommended_regimen": "Paclitaxel_Ganetespib_AC",
+      "top_utility_score": 180.0,
+      "mean_traj_u_mse": 5.244050105412801,
+      "mean_persist_u_mse": 6.352086226145427,
+      "darcy_warped_3d_decoded": true
+    },
+    {
+      "uid": "ISP2_264678",
+      "recommended_regimen": "Paclitaxel_Ganetespib_AC",
+      "top_utility_score": 180.0,
+      "mean_traj_u_mse": 3.9618842601776123,
+      "mean_persist_u_mse": 5.439440409342448,
+      "darcy_warped_3d_decoded": true
+    },
+    {
+      "uid": "ISP2_266509",
+      "recommended_regimen": "Paclitaxel_Ganetespib_AC",
+      "top_utility_score": 180.0,
+      "mean_traj_u_mse": 4.9131200313568115,
+      "mean_persist_u_mse": 6.549431562423706,
+      "darcy_warped_3d_decoded": true
+    },
+    {
+      "uid": "ISP2_294176",
+      "recommended_regimen": "Paclitaxel_Ganetespib_AC",
+      "top_utility_score": 180.0,
+      "mean_traj_u_mse": 3.630177895228068,
+      "mean_persist_u_mse": 4.96695613861084,
+      "darcy_warped_3d_decoded": true
+    },
+    {
+      "uid": "ISP2_299962",
+      "recommended_regimen": "Paclitaxel_Ganetespib_AC",
+      "top_utility_score": 180.0,
+      "mean_traj_u_mse": 6.392416715621948,
+      "mean_persist_u_mse": 8.682241678237915,
+      "darcy_warped_3d_decoded": true
+    },
+    {
+      "uid": "ISP2_329941",
+      "recommended_regimen": "Paclitaxel_Ganetespib_AC",
+      "top_utility_score": 180.0,
+      "mean_traj_u_mse": 6.289354642232259,
+      "mean_persist_u_mse": 7.201878309249878,
+      "darcy_warped_3d_decoded": true
+    },
+    {
+      "uid": "ISP2_362993",
+      "recommended_regimen": "Paclitaxel_Ganetespib_AC",
+      "top_utility_score": 180.0,
+      "mean_traj_u_mse": 2.530613382657369,
+      "mean_persist_u_mse": 3.125505348046621,
+      "darcy_warped_3d_decoded": true
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "domain": "breast",
+  "train_n": 271,
+  "val_n": 58,
+  "test_n": 58,
+  "best_val": {
+    "n_eval": 58,
+    "pcr_auroc": 0.6355263157894737,
+    "pcr_acc": 0.6379310344827587,
+    "pcr_brier": 0.21227416793747952,
+    "epoch": 11,
+    "train_loss": 0.7695877341663137
+  },
+  "held_out_test": {
+    "n_eval": 58,
+    "pcr_auroc": 0.5904183535762483,
+    "pcr_acc": 0.6896551724137931,
+    "pcr_brier": 0.2147268596952212
+  }
+}

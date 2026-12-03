@@ -1,0 +1,10 @@
+{
+  "domain": "breast",
+  "train_visits": 984,
+  "val_visits": 437,
+  "val_recon_l1": 0.031890990754420104,
+  "val_recon_mse": 0.027824684655801818,
+  "val_tumor_dice": 0.13715606188740243,
+  "epoch": 33,
+  "train_loss": 1.9478777130444844
+}
