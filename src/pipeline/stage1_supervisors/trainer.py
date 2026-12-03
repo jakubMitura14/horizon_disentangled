@@ -210,26 +210,35 @@ class Stage1Trainer:
         with _sync_ctx:
             with torch.amp.autocast('cuda', dtype=torch.bfloat16, enabled=self.use_amp):
                 out = self.model(img, clinical, has_image=has_img)
+                text_emb = (
+                    self.text_encoder(clinical)
+                    if (self.use_contrastive and self.text_encoder is not None and img is not None)
+                    else None
+                )
+
+            # Evaluate all Stage 1 losses strictly in FP32 so log(1 - p) & L2 distances cannot NaN in bf16
+            with torch.amp.autocast('cuda', enabled=False):
+                out_f = {k: (v.float() if isinstance(v, torch.Tensor) else v) for k, v in out.items()}
 
                 # 1. DIOR Loss (strictly masked to real evaluable ordinal annotations)
                 if valid_ord.any():
                     loss_dior, metrics_dior = self.dior_loss_fn(
-                        out['cat_logits'][valid_ord],
-                        out['cum_probs'][valid_ord],
-                        out['embedding'][valid_ord],
+                        out_f['cat_logits'][valid_ord],
+                        out_f['cum_probs'][valid_ord],
+                        out_f['embedding'][valid_ord],
                         targets_ord[valid_ord],
                     )
                 else:
-                    loss_dior = (out['cat_logits'].sum() + out['cum_probs'].sum()) * 0.0
+                    loss_dior = (out_f['cat_logits'].sum() + out_f['cum_probs'].sum()) * 0.0
                     metrics_dior = {}
 
                 # 2. Survival Losses (computed only on samples with valid OS duration)
                 if valid_surv.any():
                     loss_surv_lh = self.survival_loss_fn(
-                        out['hazard_logits'][valid_surv], interval_idx[valid_surv], events[valid_surv]
+                        out_f['hazard_logits'][valid_surv], interval_idx[valid_surv], events[valid_surv]
                     )
                     loss_survrnc = self.survrnc_loss_fn(
-                        out['embedding'][valid_surv], os_weeks[valid_surv], events[valid_surv]
+                        out_f['embedding'][valid_surv], os_weeks[valid_surv], events[valid_surv]
                     )
                 else:
                     loss_surv_lh = torch.tensor(0.0, device=self.device)
@@ -240,7 +249,7 @@ class Stage1Trainer:
                 mask_bin = (pcr >= 0)
                 if mask_bin.any():
                     loss_bin = nn.functional.binary_cross_entropy_with_logits(
-                        out['binary_logit'][mask_bin], pcr[mask_bin].float()
+                        out_f['binary_logit'][mask_bin], pcr[mask_bin].float()
                     )
                 else:
                     loss_bin = torch.tensor(0.0, device=self.device)
@@ -249,8 +258,7 @@ class Stage1Trainer:
                 loss_merlin = torch.tensor(0.0, device=self.device)
                 metrics_merlin = {}
 
-                if self.use_contrastive and self.text_encoder is not None and img is not None:
-                    text_emb = self.text_encoder(clinical)
+                if text_emb is not None:
                     phenotype_targets = (clinical > 0).float()
                     if phenotype_targets.size(1) < 32:
                         phenotype_targets = torch.nn.functional.pad(
@@ -260,7 +268,7 @@ class Stage1Trainer:
                         phenotype_targets = phenotype_targets[:, :32]
                     phenotype_mask = torch.ones_like(phenotype_targets)
                     loss_merlin, metrics_merlin = self.merlin_loss_fn(
-                        out['embedding'], text_emb,
+                        out_f['embedding'], text_emb.float(),
                         phenotype_targets=phenotype_targets,
                         phenotype_mask=phenotype_mask,
                     )

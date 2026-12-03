@@ -210,11 +210,7 @@ class BreastFastSlowBiophysicalPDE(nn.Module):
         delta_u = self.g_nact(shock_in)
         
         u_d_new = u_d + delta_u
-        # Clamp cellularity and microvascular parameters to valid physiological ranges
-        # Use torch.cat instead of in-place slice assignment to avoid autograd issues
-        ch0 = torch.clamp(u_d_new[:, 0:1], 0.0, 1.0)
-        ch1 = F.softplus(u_d_new[:, 1:2])
-        ch2 = torch.clamp(u_d_new[:, 2:3], 0.05, 0.95)
-        ch3 = torch.clamp(u_d_new[:, 3:4], 0.0, 0.3)
-        ch_rest = u_d_new[:, 4:]
-        return torch.cat([ch0, ch1, ch2, ch3, ch_rest], dim=1)
+        # Preserve Stage 2 VAE latent coordinate ranges while keeping non-negative tumor occupancy channels
+        ch0 = torch.clamp(u_d_new[:, 0:1], min=0.0)
+        ch1 = torch.clamp(u_d_new[:, 1:2], min=0.0)
+        return torch.cat([ch0, ch1, u_d_new[:, 2:]], dim=1)

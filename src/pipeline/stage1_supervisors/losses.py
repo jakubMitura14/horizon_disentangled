@@ -58,32 +58,35 @@ class DifferentialOrdinalLoss(nn.Module):
     ) -> Tuple[torch.Tensor, Dict[str, float]]:
         B = targets.size(0)
         device = targets.device
+        cat_logits_f = cat_logits.float()
+        cum_probs_f = cum_probs.float()
+        emb_f = embeddings.float()
 
         # 1. Categorical Cross Entropy
-        loss_ce = F.cross_entropy(cat_logits, targets, weight=self.class_weights)
+        loss_ce = F.cross_entropy(cat_logits_f, targets, weight=self.class_weights.float())
 
         # 2. Cumulative Ordinal Loss: y_k = I(c > k - 1) for k in 1..K-1
         k_indices = torch.arange(self.K - 1, device=device).unsqueeze(0) # (1, K-1)
         y_cum = (targets.unsqueeze(1) > k_indices).float()              # (B, K-1)
         
-        # Binary cross entropy with numerical stability
-        eps = 1e-7
-        cum_probs_clamped = torch.clamp(cum_probs, eps, 1.0 - eps)
+        # Binary cross entropy with FP32 numerical stability (never truncated in bf16)
+        eps = 1e-6
+        cum_probs_clamped = torch.clamp(cum_probs_f, eps, 1.0 - eps)
         loss_ord = -torch.mean(y_cum * torch.log(cum_probs_clamped) + (1.0 - y_cum) * torch.log(1.0 - cum_probs_clamped))
 
         # 3. Adjacent Boundary Penalty: max(0, p_{k+1} - p_k + delta)
         # Because p_k = P(c > k-1) should be monotonically non-increasing: p_{k+1} <= p_k
         if self.K > 2:
-            diff_adj = cum_probs[:, 1:] - cum_probs[:, :-1] + self.adjacent_margin
+            diff_adj = cum_probs_f[:, 1:] - cum_probs_f[:, :-1] + self.adjacent_margin
             loss_adj = torch.mean(torch.relu(diff_adj))
         else:
             loss_adj = torch.tensor(0.0, device=device)
 
-        # 4. Pairwise Differential Feature-Rank Alignment
-        # (||h_i - h_j||_2 - alpha * |c_i - c_j|)^2
+        # 4. Pairwise Differential Feature-Rank Alignment (epsilon inside sqrt avoids 0-dist NaN grad)
         if B > 1 and self.lambda_diff > 0:
-            h_dist = torch.cdist(embeddings, embeddings, p=2) # (B, B)
-            c_dist = torch.abs(targets.unsqueeze(0).float() - targets.unsqueeze(1).float()) # (B, B)
+            diff_vec = emb_f.unsqueeze(1) - emb_f.unsqueeze(0)
+            h_dist = torch.sqrt(torch.sum(diff_vec * diff_vec, dim=-1) + 1e-8)
+            c_dist = torch.abs(targets.unsqueeze(0).float() - targets.unsqueeze(1).float())
             loss_diff = torch.mean((h_dist - self.diff_alpha * c_dist) ** 2)
         else:
             loss_diff = torch.tensor(0.0, device=device)
@@ -114,8 +117,9 @@ class LogisticHazardLoss(nn.Module):
         interval_idx: torch.Tensor,  # (B,) int in [0, M-1]
         events: torch.Tensor         # (B,) 1=event occurred, 0=censored
     ) -> torch.Tensor:
-        hazards = torch.sigmoid(hazard_logits) # h_m in (0, 1)
-        hazards = torch.clamp(hazards, self.eps, 1.0 - self.eps)
+        hazards = torch.sigmoid(hazard_logits.float()) # h_m in (0, 1)
+        eps = max(self.eps, 1e-6)
+        hazards = torch.clamp(hazards, eps, 1.0 - eps)
         surv_parts = torch.log(1.0 - hazards)
 
         B = hazard_logits.size(0)
