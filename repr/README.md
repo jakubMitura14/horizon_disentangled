@@ -50,13 +50,11 @@ repr/
 │       ├── stage2_causal_vae/             # Phase B: TwoScaleHierarchicalCausalVAE + offline MedVAEBackbone
 │       └── stage4_dynamics/               # Phase C: Spectral cuFFT PDE + Systemic NJ-ODE + RK4 solver
 └── docs/
-    ├── README.md                          # Documentation index
-    ├── goals_and_objectives.md            # Detailed goals, targets, bottlenecks solved, operating profiles
-    ├── benchmark_and_slurm.md             # profile_scaling_benchmark.py & all .sbatch scripts
-    ├── data_and_checkpoints.md            # Real HDF5 VDS pipeline, XNAT downloader, checkpoint validation
-    ├── stage1_models.md                   # stage1_supervisors/models.py (every class & method)
-    ├── stage2_causal_vae.md               # stage2_causal_vae (architecture + offline LDM MedVAE)
-    └── stage4_dynamics.md                 # All 6 modules in stage4_dynamics/
+    ├── README.md                          # Architecture big picture & reading guide
+    ├── phases_and_architecture.md         # Easy-to-read walkthrough of Stages 1–5 & Phases A–C
+    ├── loss_functions.md                  # Goals, formulas & masking of every loss function
+    ├── data_levels.md                     # Datasets, anti-leakage rules & tensors at Levels 0–4
+    └── goals_and_objectives.md            # Verified E2E/scaling results, commands & code reference map
 ```
 
 ---
@@ -114,4 +112,4 @@ ls -lt outputs/
 
 ## 3. Detailed Documentation
 
-See [`docs/README.md`](docs/README.md) and [`docs/goals_and_objectives.md`](docs/goals_and_objectives.md) for full architecture, function-level documentation, and verified results across 1–16 GPUs, real HDF5 VDS I/O overlap (`100.0%`), and XNAT checkpoint fine-tuning validation.
+See [`docs/README.md`](docs/README.md) for a visual architecture overview and guides to [Phases & Architecture](docs/phases_and_architecture.md), [Loss Functions](docs/loss_functions.md), [Data Levels](docs/data_levels.md), and [Verified Results & Code Map](docs/goals_and_objectives.md).

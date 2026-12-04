@@ -1,34 +1,44 @@
-# Codebase Documentation (`repr/docs/`)
+# Horizon Disentangled — Documentation Overview
 
-Detailed file-by-file and function-by-function technical reference for all code in the reproducible SLURM scaling and profiling package.
+**Horizon Disentangled** is a longitudinal causal AI framework ("Digital Twin") for 3D oncology MRI. Starting from baseline and follow-up MRIs plus clinical records, it separates **patient anatomy**, **tumor biology**, **patient state**, and **scanner style**, forecasts future tumor trajectories using continuous-time biophysical differential equations, and simulates counterfactual ("what-if") treatments for **Glioblastoma (GBM / LUMIERE)** and **Breast Cancer (I-SPY2)**.
 
-## Documentation Index
+---
 
-| Document | Covers |
-|----------|--------|
-| [goals_and_objectives.md](goals_and_objectives.md) | **What we want to achieve**: scientific mission, HPC scaling/occupancy goals, bottlenecks solved, and target profiles |
-| [end_to_end_pipeline.md](end_to_end_pipeline.md) | **Production E2E training & evaluation**: zero-mock Stage 1, Phases A/B/C, Stage 3 OOD calibration, and Stage 5 counterfactual reporting |
-| [benchmark_and_slurm.md](benchmark_and_slurm.md) | `scripts/profile_scaling_benchmark.py` and the SLURM `.sbatch` job scripts (E2E training + 1–4 node scaling microbenchmarks) |
-| [data_and_checkpoints.md](data_and_checkpoints.md) | Real HDF5 VDS DataLoader (`visit_dataset.py`), transforms, XNAT checkpoint downloader & validation |
-| [stage1_models.md](stage1_models.md) | `src/pipeline/stage1_supervisors/models.py` (Phase A encoders & supervisor trunk) |
-| [stage2_causal_vae.md](stage2_causal_vae.md) | `src/pipeline/stage2_causal_vae/architecture.py` & `medvae_backbone.py` (Phase B Causal VAE) |
-| [stage4_dynamics.md](stage4_dynamics.md) | `src/pipeline/stage4_dynamics/` — `solver.py`, `gbm_biophysical.py`, `breast_fast_slow.py`, `spectral_laplacian.py`, `systemic_njde.py`, `masked_loss.py` (Phase C PDE-NJDE) |
-
-## End-to-End Benchmark Data Flow
+## Architecture at a Glance
 
 ```text
-Phase A (stage1_supervisors/models.py)
-  Input:  x ∈ ℝ^(B × 4 × D × H × W)  [bfloat16, channels_last_3d]
-  Model:  SwinUNETREncoder (SwinUNETR-48 or VoComni-H feature_size=192)
-  Output: emb ∈ ℝ^(B × 768)
-
-Phase B (stage2_causal_vae/architecture.py)
-  Input:  per_ch_z ∈ ℝ^(B × 16 × D/4 × H/4 × W/4)  [simulated cached L1 latents]
-  Model:  TwoScaleHierarchicalCausalVAE (FSDP FULL_SHARD, DW-sep final_conv + decoder checkpointing)
-  Output: recon ∈ ℝ^(B × 4 × D × H × W), mask_pred, z_a, u_d, z_d_glob, z_p, z_s
-
-Phase C (stage4_dynamics/solver.py + gbm_biophysical.py / breast_fast_slow.py + spectral_laplacian.py + systemic_njde.py)
-  Input:  u_d ∈ ℝ^(B × 8 × D_L × H_L × W_L), v_sys ∈ ℝ^(B × 160), phi ∈ ℝ^(B × 1 × D_L × H_L × W_L)
-  Model:  ContinuousDiscreteJumpSolver (RK4 + SpectralLaplacian3D/SpectralGradient3D + SystemicNeuralJumpODE)
-  Output: u_out, v_out at t = 14.0 days
+  RAW COHORTS (HDF5 VDS: LUMIERE GBM & I-SPY2 Breast; split 0=train, 1=val, 2=test)
+        │
+        ├──► [Stage 1] Multimodal Prognostic Supervisor (Baseline 3D MRI + Clinical -> RANO, Survival, pCR)
+        │
+        └──► [Phase A] Frozen 3D Feature & Target Extraction (encoder_features.h5)
+                  │    Stores h_visual (768-D), MedVAE Level-1 latents (16×D/4×H/4×W/4),
+                  │    half-res recon/mask targets, coarse seg_coarse & brain/breast mask phi_tissue
+                  ▼
+             [Phase B + Stage 3] Causal VAE Disentanglement + OOD Calibration (latent_decomposition.h5)
+                  │    Splits Level-1 features into:
+                  │      Z_A (anatomy), U_D (8-ch coarse spatial disease), Z_D^glob (64-D),
+                  │      Z_P (32-D patient state), Z_S (32-D scanner style)
+                  │    Flags out-of-distribution scans via Stage 3 Normality Manifold + kNN
+                  ▼
+             [Phase C / Stage 4] Coupled Biophysical PDE + Systemic Neural Jump ODE
+                  │    Integrates dU_D/dt (GBM Fisher-KPP+Darcy or Breast Cellularity+Tofts PK)
+                  │    and dv_sys/dt (160-D), applying treatment shocks (baseline resection, RT, NACT)
+                  ▼
+             [Stage 5] Counterfactual Simulation & Audited Clinical Reports
+                       Draws 16 MC trajectories per regimen, Darcy-warps Z_A to decode 3D future MRIs,
+                       outputs RANO 2.0 / BI-RADS JSON reports + EU AI Act Art. 10–15 audit logs
 ```
+
+---
+
+## Reading Guide
+
+| Document | Best For Understanding |
+|---|---|
+| **[Phases & Architecture](phases_and_architecture.md)** | How Stages 1–5 and Phases A–C run step-by-step and connect together |
+| **[Loss Functions & Goals](loss_functions.md)** | What every loss term optimizes, exact weights, masking, and stability guards |
+| **[Data & Representation Levels](data_levels.md)** | Exact cohorts, anti-leakage sanitization, tensor shapes, and HDF5 contents at Levels 0–4 |
+| **[Goals, Results & Code Map](goals_and_objectives.md)** | Post-audit verified test metrics, JUPITER GPU scaling results, run commands, and file index |
+
+> All code documented here lives under `repr/` (`/e/home/jusers/mitura1/jupiter/repr/docs/`).
