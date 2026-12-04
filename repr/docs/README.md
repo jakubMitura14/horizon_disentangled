@@ -37,8 +37,8 @@
 | Document | Best For Understanding |
 |---|---|
 | **[Phases & Architecture](phases_and_architecture.md)** | How Stages 1–5 and Phases A–C run step-by-step and connect together |
-| **[Loss Functions & Goals](loss_functions.md)** | What every loss term optimizes, exact weights, masking, and stability guards |
-| **[Data & Representation Levels](data_levels.md)** | Exact cohorts, anti-leakage sanitization, tensor shapes, and HDF5 contents at Levels 0–4 |
-| **[Goals, Results & Code Map](goals_and_objectives.md)** | Post-audit verified test metrics, JUPITER GPU scaling results, run commands, and file index |
+| **[Loss Functions & Goals](loss_functions.md)** | Mathematical design of every loss term: *why* it exists, how it works, weights & masking |
+| **[Data & Representation Levels](data_levels.md)** | Exact cohorts, anti-leakage rules, tensor shapes, and HDF5 contents at Levels 0–4 |
+| **[Goals & Design Philosophy](goals_and_objectives.md)** | What we want to achieve, *why* the pipeline is built this way, verified results & file map |
 
 > All code documented here lives under `repr/` (`/e/home/jusers/mitura1/jupiter/repr/docs/`).
