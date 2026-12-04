@@ -1,0 +1,12 @@
+{
+  "domain": "gbm",
+  "train_trajectories": 64,
+  "val_trajectories": 27,
+  "val_u_mse": 1.1872894625756993,
+  "val_persist_u_mse": 1.422225465071934,
+  "val_v_mse": 0.0028584263130665404,
+  "val_coarse_tumor_mae": 177.98948744022647,
+  "num_eval_intervals": 179,
+  "epoch": 40,
+  "train_loss": 2.5085382003050585
+}

@@ -1,0 +1,160 @@
+{
+  "domain": "gbm",
+  "held_out_split": 2,
+  "num_patients_evaluated": 13,
+  "stage2_val_recon_l1": 0.05337143741484921,
+  "stage2_val_tumor_dice": 0.23223263917119438,
+  "stage4_test_traj_u_mse": 1.2448033251098751,
+  "stage4_test_persist_u_mse": 1.5215203199804443,
+  "eu_ai_act_conformity": {
+    "generated_at": "2026-12-03T14:52:14.729880+00:00",
+    "regulation": "EU AI Act (Regulation (EU) 2024/1689)",
+    "system": "Horizon Disentangled \u2014 Causal AI for Oncology",
+    "risk_classification": "High-Risk (Annex III, Section 5(b): AI for medical diagnosis)",
+    "articles": {
+      "art_9_risk_management": {
+        "total_events": 0,
+        "status": "Active"
+      },
+      "art_10_data_governance": {
+        "registered_datasets": 1,
+        "total_patients": 105,
+        "total_visits": 338,
+        "status": "Compliant"
+      },
+      "art_11_technical_documentation": {
+        "documented_models": 4,
+        "covered_stages": 4,
+        "status": "Compliant"
+      },
+      "art_12_record_keeping": {
+        "total_inference_events": 13,
+        "mean_ood_score": 0.5193,
+        "mean_epistemic_variance": 0.032042,
+        "status": "Active"
+      },
+      "art_13_transparency": {
+        "total_reports": 13,
+        "mean_concordance": 1.0,
+        "total_warnings": 0,
+        "status": "Active"
+      },
+      "art_14_human_oversight": {
+        "total_reviews": 13,
+        "total_divergences": 0,
+        "status": "Active"
+      },
+      "art_15_accuracy_robustness": {
+        "tracked_metrics": 4,
+        "mean_metric_value": 0.763,
+        "status": "Active"
+      }
+    }
+  },
+  "patients": [
+    {
+      "uid": "LUM_006",
+      "recommended_regimen": "ShortCourse_RT_25Gy",
+      "top_utility_score": 137.01,
+      "mean_traj_u_mse": 0.8915981833751385,
+      "mean_persist_u_mse": 1.1210102209678063,
+      "darcy_warped_3d_decoded": true
+    },
+    {
+      "uid": "LUM_027",
+      "recommended_regimen": "Hypofractionated_RT_40Gy_TMZ",
+      "top_utility_score": 180.0,
+      "mean_traj_u_mse": 0.8299614787101746,
+      "mean_persist_u_mse": 0.8523898720741272,
+      "darcy_warped_3d_decoded": true
+    },
+    {
+      "uid": "LUM_035",
+      "recommended_regimen": "ShortCourse_RT_25Gy",
+      "top_utility_score": 180.0,
+      "mean_traj_u_mse": 0.7064917743206024,
+      "mean_persist_u_mse": 0.8054691195487976,
+      "darcy_warped_3d_decoded": true
+    },
+    {
+      "uid": "LUM_037",
+      "recommended_regimen": "ShortCourse_RT_25Gy",
+      "top_utility_score": 163.672,
+      "mean_traj_u_mse": 0.7407889266808828,
+      "mean_persist_u_mse": 0.8946409573157629,
+      "darcy_warped_3d_decoded": true
+    },
+    {
+      "uid": "LUM_042",
+      "recommended_regimen": "Hypofractionated_RT_40Gy_TMZ",
+      "top_utility_score": 180.0,
+      "mean_traj_u_mse": 0.8015963360667229,
+      "mean_persist_u_mse": 0.964337520301342,
+      "darcy_warped_3d_decoded": true
+    },
+    {
+      "uid": "LUM_049",
+      "recommended_regimen": "ShortCourse_RT_25Gy",
+      "top_utility_score": 180.0,
+      "mean_traj_u_mse": 1.4508618116378784,
+      "mean_persist_u_mse": 1.4364396780729294,
+      "darcy_warped_3d_decoded": true
+    },
+    {
+      "uid": "LUM_050",
+      "recommended_regimen": "ShortCourse_RT_25Gy",
+      "top_utility_score": 114.697,
+      "mean_traj_u_mse": 2.4931638836860657,
+      "mean_persist_u_mse": 2.7662789821624756,
+      "darcy_warped_3d_decoded": true
+    },
+    {
+      "uid": "LUM_061",
+      "recommended_regimen": "ShortCourse_RT_25Gy",
+      "top_utility_score": 180.0,
+      "mean_traj_u_mse": 2.369990885257721,
+      "mean_persist_u_mse": 3.133361558119456,
+      "darcy_warped_3d_decoded": true
+    },
+    {
+      "uid": "LUM_063",
+      "recommended_regimen": "Hypofractionated_RT_40Gy_TMZ",
+      "top_utility_score": 180.0,
+      "mean_traj_u_mse": 2.238729273279508,
+      "mean_persist_u_mse": 2.9749823808670044,
+      "darcy_warped_3d_decoded": true
+    },
+    {
+      "uid": "LUM_066",
+      "recommended_regimen": "ShortCourse_RT_25Gy",
+      "top_utility_score": 180.0,
+      "mean_traj_u_mse": 0.960248867670695,
+      "mean_persist_u_mse": 1.1552903652191162,
+      "darcy_warped_3d_decoded": true
+    },
+    {
+      "uid": "LUM_067",
+      "recommended_regimen": "Hypofractionated_RT_40Gy_TMZ",
+      "top_utility_score": 180.0,
+      "mean_traj_u_mse": 1.109048278708207,
+      "mean_persist_u_mse": 1.327856763413078,
+      "darcy_warped_3d_decoded": true
+    },
+    {
+      "uid": "LUM_068",
+      "recommended_regimen": "ShortCourse_RT_25Gy",
+      "top_utility_score": 180.0,
+      "mean_traj_u_mse": 0.6633327424526214,
+      "mean_persist_u_mse": 0.6661969363689423,
+      "darcy_warped_3d_decoded": true
+    },
+    {
+      "uid": "LUM_082",
+      "recommended_regimen": "Hypofractionated_RT_40Gy_TMZ",
+      "top_utility_score": 180.0,
+      "mean_traj_u_mse": 0.8372160196304321,
+      "mean_persist_u_mse": 0.9259976744651794,
+      "darcy_warped_3d_decoded": true
+    }
+  ]
+}

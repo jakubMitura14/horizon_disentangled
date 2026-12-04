@@ -1,0 +1,20 @@
+{
+  "domain": "gbm",
+  "train_n": 64,
+  "val_n": 14,
+  "test_n": 13,
+  "best_val": {
+    "n_eval": 14,
+    "c_index": 0.5974025974025974,
+    "dior_acc": 0.5,
+    "dior_mae": 0.5,
+    "epoch": 25,
+    "train_loss": 4.8519487380981445
+  },
+  "held_out_test": {
+    "n_eval": 13,
+    "c_index": 0.5197368421052632,
+    "dior_acc": 0.5384615384615384,
+    "dior_mae": 0.46153846153846156
+  }
+}

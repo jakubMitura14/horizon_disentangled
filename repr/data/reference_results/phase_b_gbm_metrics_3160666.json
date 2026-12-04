@@ -1,0 +1,10 @@
+{
+  "domain": "gbm",
+  "train_visits": 417,
+  "val_visits": 221,
+  "val_recon_l1": 0.05382791993075183,
+  "val_recon_mse": 0.0605507426496063,
+  "val_tumor_dice": 0.2183167351675885,
+  "epoch": 40,
+  "train_loss": 1.625361075768104
+}
